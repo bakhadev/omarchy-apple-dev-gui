@@ -1,0 +1,5 @@
+# Text files keep LF in the repository and in the working copy (app.py is also read inside WSL);
+# this also silences "LF will be replaced by CRLF" with core.autocrlf=true.
+* text=auto eol=lf
+*.exe binary
+*.png binary

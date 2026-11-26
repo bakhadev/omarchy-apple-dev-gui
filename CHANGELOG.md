@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
+each version is a git tag `vX.Y.Z`.
+
+## 0.1.0 — 2026-11-27
+
+First public release.
+
+- Windows GUI for omarchy-apple-dev in WSL: Swift (xtool) and Flutter projects.
+- Projects: create (Flutter, Swift), clone from git, copy from a Windows or WSL folder; Bundle ID, version,
+  display name, 1024×1024 icon with automatic alpha removal, “No custom encryption” flag, git history.
+- Xcode-style actions: Run on iPhone, Validate (offline), Export .ipa (App Store Connect / Development),
+  Distribute: TestFlight, Distribute: App Store (upload, wait for processing, version, build, What's New).
+- App Store Connect: API key setup, builds list with processing and TestFlight status, Prepare for review.
+- iPhone: usbipd attach, live app log, crash reports with symbolication.
+- Flutter: flavor and separate `--dart-define` sets for the iPhone and for App Store builds; works around
+  plugin-less apps (missing `.flutter-plugins-dependencies`).
+- Background tasks that survive closing the window, with retries, a download watchdog and Windows notifications.
+- Status panel with a one-line summary, WSL background job detection that blocks conflicting actions.
+- Maintenance: Update all (keeps a patched usbmuxd-wsl), Repair, Set up Flutter, task logs.
+- Build number set automatically (UTC date-time) on Distribute and Export.
