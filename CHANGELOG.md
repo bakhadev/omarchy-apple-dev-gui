@@ -3,6 +3,13 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## 0.1.1 — 2026-11-27
+
+- Flutter builds: plugin xibs the Linux ibtool cannot compile are left out before the build when the app does
+  not use the feature they serve (google_mobile_ads native ad templates, `GADT*TemplateView.xib`), instead
+  of failing in CompileXIB. Backups go to `~/.local/share/omarchy-gui/xib-backup`; an app that uses
+  `NativeTemplateStyle` stops with an explanation.
+
 ## 0.1.0 — 2026-11-27
 
 First public release.

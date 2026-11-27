@@ -25,7 +25,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 APP_TITLE = "Omarchy Apple Dev GUI"
-APP_VERSION = "0.1.0"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
+APP_VERSION = "0.1.1"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
 REPO_URL = "https://github.com/bakhadev/omarchy-apple-dev-gui"
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "OmarchyAppleDevGUI"
@@ -423,6 +423,43 @@ chmod +x "$w"
 fi
 grep -qx 'bin/omarchy-flutter' "$HOME/flutter/.git/info/exclude" 2>/dev/null || echo 'bin/omarchy-flutter' >> "$HOME/flutter/.git/info/exclude"
 export FLUTTER="$w"
+'''
+
+# The Linux ibtool compiles only the xib subset it reproduces byte for byte; some plugins ship xibs outside it
+# and fail CompileXIB. When the app does not use the feature those xibs serve, they are moved out of the plugin
+# in the pub cache (backup in ~/.local/share/omarchy-gui/xib-backup) before build.sh copies the plugin.
+# Usage: omarchy_skip_xibs <app dir>. Table: plugin -> (xib glob, Dart usage regex, feature name).
+XIB_SKIP = r'''omarchy_skip_xibs() (
+cd "$1" || exit 1
+"$FLUTTER" pub get </dev/null >/dev/null || { echo "error: flutter pub get failed"; exit 1; }
+[ -f .flutter-plugins-dependencies ] || exit 0
+python3 - <<'PY'
+import glob, json, os, re, shutil, sys
+SKIP = {
+    "google_mobile_ads": ("GADT*TemplateView.xib", r"\bNativeAd\b|NativeTemplateStyle|TemplateType\.",
+                          "native ad templates (NativeAd with NativeTemplateStyle)"),
+}
+deps = json.load(open(".flutter-plugins-dependencies")).get("plugins", {}).get("ios", [])
+dart = ""
+for f in glob.glob("lib/**/*.dart", recursive=True):
+    dart += open(f, encoding="utf-8", errors="replace").read()
+backup_root = os.path.expanduser("~/.local/share/omarchy-gui/xib-backup")
+for p in deps:
+    if p.get("name") not in SKIP:
+        continue
+    pattern, usage, feature = SKIP[p["name"]]
+    root = p["path"].rstrip("/")
+    if re.search(usage, dart):
+        sys.exit(f"error: lib/ uses {feature} of {p['name']}: their xibs cannot be compiled on Linux "
+                 f"(restore them from {backup_root}/{os.path.basename(root)} and build on a Mac)")
+    for x in glob.glob(os.path.join(root, "ios", "**", pattern), recursive=True):
+        dest = os.path.join(backup_root, os.path.basename(root))
+        os.makedirs(dest, exist_ok=True)
+        shutil.move(x, os.path.join(dest, os.path.basename(x)))
+        print(f"{p['name']}: {os.path.basename(x)} left out (Linux ibtool cannot compile it; "
+              f"{feature} unused) -> {dest}")
+PY
+)
 '''
 
 DETECT_SCRIPT = r'''
@@ -1675,7 +1712,8 @@ done
         env = f"FLAVOR={shlex.quote(opts['flavor'])} " if opts.get("flavor") else ""
         defines = opts.get("defines_store" if store else "defines_dev", "").split()
         args = " ".join(shlex.quote(d) for d in defines)
-        return (FLUTTER_WRAP + f'{env}"$REPO/flutter/build.sh"' + (" --install" if install else "")
+        return (FLUTTER_WRAP + XIB_SKIP + f"omarchy_skip_xibs {shlex.quote(p['path'])} || exit 1\n"
+                + f'{env}"$REPO/flutter/build.sh"' + (" --install" if install else "")
                 + f" {shlex.quote(p['path'])}" + (f" {args}" if args else ""))
 
     def open_build_dir(self):
