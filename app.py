@@ -25,7 +25,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 APP_TITLE = "Omarchy Apple Dev GUI"
-APP_VERSION = "0.1.2"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
+APP_VERSION = "0.1.3"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
 REPO_URL = "https://github.com/bakhadev/omarchy-apple-dev-gui"
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "OmarchyAppleDevGUI"
@@ -705,28 +705,50 @@ class App:
                 ("Version (1.0)", self.v_version, "Marketing version: 1, 1.2 or 1.2.3"),
                 ("Display name", self.v_display, "Name under the icon on the iPhone")]
         self.v_buildno = tk.StringVar(value="")
-        for i, (t, v, tip) in enumerate(rows):
+        for i, (t, v, tip) in zip((0, 1, 3), rows):
             lab = ttk.Label(right, text=t)
             lab.grid(row=i, column=0, sticky="w", padx=6, pady=3)
             if v is self.v_version:
-                # Version and Build side by side, as in Xcode's target settings. Build is not editable: it is set
-                # automatically (UTC date-time) on Distribute/Export, because Apple refuses a repeated number.
                 vf = ttk.Frame(right)
                 vf.grid(row=i, column=1, sticky="we", padx=6, pady=3)
                 e = ttk.Entry(vf, textvariable=v, width=8)
                 e.pack(side="left")
                 bl = ttk.Label(vf, textvariable=self.v_buildno, style="Hint.TLabel")
                 bl.pack(side="left", padx=(8, 0))
-                Tooltip(bl, "Build (CFBundleVersion) is set automatically on Distribute and Export: the UTC date and time, "
-                            "so it never repeats. “last” is the build number of the newest build on disk; "
-                            "uploaded builds are on the App Store Connect tab, “Builds”.")
+                Tooltip(bl, "Build number (CFBundleVersion) of the newest build on disk; uploaded builds are on the "
+                            "App Store Connect tab, “Builds”.")
             else:
                 e = ttk.Entry(right, textvariable=v, width=30)
                 e.grid(row=i, column=1, sticky="we", padx=6, pady=3)
             Tooltip(e, tip)
-        ttk.Label(right, text="Icon").grid(row=3, column=0, sticky="nw", padx=6, pady=3)
+
+        # Build number (CFBundleVersion) used by Validate, Export and Distribute; Apple refuses a number already
+        # uploaded for the same version. Modes: the UTC date-time (never repeats), the +N of pubspec.yaml (Flutter),
+        # or a number typed here. Stored per project in the GUI config; "+1" raises it.
+        ttk.Label(right, text="Build").grid(row=2, column=0, sticky="w", padx=6, pady=3)
+        bnf = ttk.Frame(right)
+        bnf.grid(row=2, column=1, sticky="we", padx=6, pady=3)
+        self.v_build_mode = tk.StringVar()
+        self.v_build_val = tk.StringVar()
+        self.build_mode_cb = ttk.Combobox(bnf, textvariable=self.v_build_mode, state="readonly", width=12)
+        self.build_mode_cb.pack(side="left")
+        self.build_mode_cb.bind("<<ComboboxSelected>>", lambda e: self._build_mode_changed())
+        Tooltip(self.build_mode_cb, "Build number for Validate, Export and Distribute:\n"
+                                    "• date (auto): UTC date and time, for example 202611271113; never repeats.\n"
+                                    "• pubspec: the +N of “version:” in pubspec.yaml (Flutter), for example 1.0.0+7 → 7.\n"
+                                    "• manual: the number typed here.\n"
+                                    "Before an upload the number is checked against App Store Connect; after a "
+                                    "successful upload it is raised by 1 for the next one.")
+        self.build_entry = ttk.Entry(bnf, textvariable=self.v_build_val, width=10)
+        self.build_entry.pack(side="left", padx=(6, 0))
+        Tooltip(self.build_entry, "1, 7 or 1.0.3: up to three numbers separated by dots")
+        self.build_plus = ttk.Button(bnf, text="+1", width=3, command=self._build_plus)
+        self.build_plus.pack(side="left", padx=(6, 0))
+        Tooltip(self.build_plus, "Raise the build number by 1 (pubspec mode: writes pubspec.yaml)")
+
+        ttk.Label(right, text="Icon").grid(row=4, column=0, sticky="nw", padx=6, pady=3)
         icf = ttk.Frame(right)
-        icf.grid(row=3, column=1, sticky="w", padx=6, pady=3)
+        icf.grid(row=4, column=1, sticky="w", padx=6, pady=3)
         # Fixed 64×64 px box: a Label without an image measures width/height in characters, not pixels.
         box = tk.Frame(icf, width=64, height=64, relief="groove", borderwidth=1, bg="#f3f3f3")
         box.pack(side="left")
@@ -735,18 +757,18 @@ class App:
         self.icon_label.pack(fill="both", expand=True)
         ttk.Label(icf, textvariable=self.v_icon, wraplength=170, style="Hint.TLabel").pack(side="left", padx=6)
         b = ttk.Frame(right)
-        b.grid(row=4, column=0, columnspan=2, sticky="we", padx=6, pady=(4, 8))
+        b.grid(row=5, column=0, columnspan=2, sticky="we", padx=6, pady=(4, 8))
         self.btn(b, "Save", self.save_project_form, "Write the Bundle ID, version and name to the project files", side="left")
         self.btn(b, "Icon 1024×1024 PNG…", self.set_icon,
                  "Pick a 1024×1024 PNG. Transparency is removed (the App Store rejects it).", side="left", padx=6)
 
         self.v_noenc = tk.BooleanVar(value=False)
         cb = ttk.Checkbutton(right, text="No custom encryption (HTTPS only)", variable=self.v_noenc)
-        cb.grid(row=6, column=0, columnspan=2, sticky="w", padx=6)
+        cb.grid(row=7, column=0, columnspan=2, sticky="w", padx=6)
 
         # Flutter build options: stored per project in the GUI config, passed to flutter/build.sh.
         self.flf = ttk.LabelFrame(right, text="Flutter")
-        self.flf.grid(row=5, column=0, columnspan=2, sticky="we", padx=6, pady=(2, 4))
+        self.flf.grid(row=6, column=0, columnspan=2, sticky="we", padx=6, pady=(2, 4))
         self.v_flavor = tk.StringVar()
         self.v_def_dev = tk.StringVar()
         self.v_def_store = tk.StringVar()
@@ -769,7 +791,7 @@ class App:
                     "with non-standard algorithms itself.")
 
         act = ttk.Frame(right)
-        act.grid(row=7, column=0, columnspan=2, sticky="we", padx=6, pady=4)
+        act.grid(row=8, column=0, columnspan=2, sticky="we", padx=6, pady=4)
         runrow = ttk.Frame(act)
         runrow.pack(fill="x", pady=2)
         b = self.btn(runrow, "▶ Run on iPhone", self.run_on_device,
@@ -1629,7 +1651,8 @@ done
         save_cfg(self.cfg)
         self.builds.delete(*self.builds.get_children())
         self.builds_label.configure(text=f"{p['bundle']}: press “Refresh” to see the builds.", style="Hint.TLabel")
-        self.v_buildno.set("Build: auto")
+        self.v_buildno.set("")
+        self._load_build_opts(p)
 
         def last_build():
             """CFBundleVersion of the newest built .app on disk (Swift: xtool/*.app, Flutter: Payload/Runner.app)."""
@@ -1646,7 +1669,7 @@ done
                     pass
             if best and best[1]:
                 self.post("call", lambda: self.current(quiet=True) is p and
-                          self.v_buildno.set(f"Build: auto · last {best[1]}"))
+                          self.v_buildno.set(f"last built: {best[1]}"))
         threading.Thread(target=last_build, daemon=True).start()
         opts = self.cfg.get("flutter_opts", {}).get(p["path"], {})
         self.v_flavor.set(opts.get("flavor", ""))
@@ -1692,6 +1715,8 @@ done
         if version and not re.fullmatch(r"\d+(\.\d+){0,2}", version):
             messagebox.showerror(APP_TITLE, "Version: 1, 1.2 or 1.2.3.")
             return False
+        if not self._save_build_opts(p):
+            return False
         if p.get("kind") == "flutter":
             if not self._save_flutter_opts(p):
                 return False
@@ -1727,6 +1752,160 @@ done
         if not quiet:
             self.logln(f"Saved: {p['name']} ({bundle})", "ok")
         return True
+
+    # ------------------------------------------------------------ build number
+    BUILD_MODES = {"date": "date (auto)", "pubspec": "pubspec", "manual": "manual"}
+    BUILD_RE = r"\d+(\.\d+){0,2}"
+    PUBSPEC_VERSION_RE = r"^version:[ \t]*([^\s+#]+)(?:\+(\S+))?"
+
+    def _build_mode_of(self, p):
+        """(mode, manual value) of a project; Flutter defaults to pubspec, Swift to date."""
+        o = self.cfg.get("build_opts", {}).get(p["path"], {})
+        mode = o.get("mode") or ("pubspec" if p.get("kind") == "flutter" else "date")
+        if mode == "pubspec" and p.get("kind") != "flutter":
+            mode = "date"
+        return mode, o.get("value", "")
+
+    def _pubspec_build(self, p):
+        """The +N of pubspec.yaml's version line ("" when absent or unreadable)."""
+        try:
+            m = re.search(self.PUBSPEC_VERSION_RE, (self.unc(p["path"]) / "pubspec.yaml").read_text(encoding="utf-8"), re.M)
+        except OSError:
+            return ""
+        return (m.group(2) or "") if m else ""
+
+    def _set_pubspec_build(self, p, number):
+        pf = self.unc(p["path"]) / "pubspec.yaml"
+        pub = pf.read_text(encoding="utf-8")
+        m = re.search(self.PUBSPEC_VERSION_RE, pub, re.M)
+        if not m:
+            raise OSError("pubspec.yaml has no “version:” line")
+        pf.write_text(pub[:m.start()] + f"version: {m.group(1)}+{number}" + pub[m.end():], encoding="utf-8", newline="\n")
+
+    def _load_build_opts(self, p):
+        modes = ["date", "pubspec", "manual"] if p.get("kind") == "flutter" else ["date", "manual"]
+        self.build_mode_cb.configure(values=[self.BUILD_MODES[m] for m in modes])
+        mode, value = self._build_mode_of(p)
+        self.v_build_mode.set(self.BUILD_MODES[mode])
+        self._build_mode_changed(value)
+
+    def _build_mode_changed(self, value=None):
+        p = self.current(quiet=True)
+        if not p:
+            return
+        mode = next(k for k, v in self.BUILD_MODES.items() if v == self.v_build_mode.get())
+        if mode == "date":
+            self.v_build_val.set("set at upload")
+            self.build_entry.configure(state="disabled")
+            self.build_plus.configure(state="disabled")
+        elif mode == "pubspec":
+            self.v_build_val.set(self._pubspec_build(p) or "none")
+            self.build_entry.configure(state="readonly")
+            self.build_plus.configure(state="normal")
+        else:
+            if value is None:  # switched to manual: start from the current pubspec number or the stored one
+                value = self._build_mode_of(p)[1] or self._pubspec_build(p) or "1"
+            self.v_build_val.set(value)
+            self.build_entry.configure(state="normal")
+            self.build_plus.configure(state="normal")
+
+    def _save_build_opts(self, p):
+        mode = next(k for k, v in self.BUILD_MODES.items() if v == self.v_build_mode.get())
+        value = self.v_build_val.get().strip()
+        if mode == "manual" and not re.fullmatch(self.BUILD_RE, value):
+            messagebox.showerror(APP_TITLE, "Build number: 1, 7 or 1.0.3 (up to three numbers separated by dots).")
+            return False
+        if mode == "pubspec" and not re.fullmatch(self.BUILD_RE, self._pubspec_build(p)):
+            messagebox.showerror(APP_TITLE, "pubspec.yaml has no valid build number: its “version:” line needs +N, "
+                                            "for example version: 1.0.0+1. Press “+1” to set one.")
+            return False
+        o = self.cfg.setdefault("build_opts", {}).setdefault(p["path"], {})
+        o["mode"] = mode
+        if mode == "manual":
+            o["value"] = value
+        save_cfg(self.cfg)
+        return True
+
+    @staticmethod
+    def _plus_one(number):
+        parts = (number or "0").split(".")
+        parts[-1] = str(int(parts[-1]) + 1)
+        return ".".join(parts)
+
+    def _build_plus(self, p=None, quiet=False):
+        """Raise the build number by 1: pubspec mode writes pubspec.yaml, manual mode the stored value."""
+        p = p or self.current(quiet=True)
+        if not p:
+            return
+        mode, value = self._build_mode_of(p) if quiet else (
+            next(k for k, v in self.BUILD_MODES.items() if v == self.v_build_mode.get()), self.v_build_val.get().strip())
+        try:
+            if mode == "pubspec":
+                old = self._pubspec_build(p)
+                new = self._plus_one(old if re.fullmatch(self.BUILD_RE, old) else "0")
+                self._set_pubspec_build(p, new)
+            elif mode == "manual":
+                if not re.fullmatch(self.BUILD_RE, value):
+                    value = "0"
+                new = self._plus_one(value)
+                self.cfg.setdefault("build_opts", {}).setdefault(p["path"], {}).update(mode="manual", value=new)
+                save_cfg(self.cfg)
+            else:
+                return
+        except OSError as e:
+            if not quiet:
+                messagebox.showerror(APP_TITLE, f"Build number: {e}")
+            return
+        if self.current(quiet=True) is p:
+            self.v_build_val.set(new)
+        self.logln(f"{p['name']}: next build number is {new}" + (" (pubspec.yaml)" if mode == "pubspec" else ""), "ok")
+
+    def _build_number_sh(self, p, upload):
+        """bash that exports BUILD_NUMBER for this project's mode, and before an upload stops when App Store
+        Connect already has that build for the same version (Apple would refuse it after the whole build).
+        Validate keeps the project's own number in date mode, as before."""
+        mode, value = self._build_mode_of(p)
+        q = shlex.quote
+        if mode == "date":
+            if not upload:
+                return ""
+            s = 'export BUILD_NUMBER=$(date -u +%Y%m%d%H%M)\n'
+        elif mode == "pubspec":
+            s = (f'export BUILD_NUMBER=$(sed -n "s/^version:[[:space:]]*[^+[:space:]#]*+\\([0-9][0-9.]*\\).*/\\1/p" '
+                 f'{q(p["path"])}/pubspec.yaml | head -1)\n'
+                 '[ -n "$BUILD_NUMBER" ] || { echo "FAIL: pubspec.yaml has no build number (version: 1.0.0+N)"; exit 1; }\n')
+        else:
+            s = f'export BUILD_NUMBER={q(value)}\n'
+        s += f'echo "Build number: $BUILD_NUMBER ({self.BUILD_MODES[mode]})"\n'
+        if upload and mode != "date":
+            check = r'''(cd "$REPO/tools" && "$PY" - BUNDLE VERSION "$BUILD_NUMBER" <<'PYEOF'
+import sys, asc
+bid, ver, num = sys.argv[1:4]
+apps = [a for a in asc.call("GET", f"/v1/apps?filter[bundleId]={bid}")["data"] if a["attributes"]["bundleId"] == bid]
+if apps:
+    r = asc.call("GET", f"/v1/builds?filter[app]={apps[0]['id']}&filter[version]={num}&include=preReleaseVersion&limit=50")
+    vers = {i["attributes"]["version"] for i in r.get("included", []) if i["type"] == "preReleaseVersions"}
+    if r["data"] and (not ver or ver in vers):
+        hint = ""
+        if ver:
+            same = asc.call("GET", f"/v1/builds?filter[app]={apps[0]['id']}&filter[preReleaseVersion.version]={ver}"
+                                   "&sort=-uploadedDate&limit=200")["data"]
+            nums = [b["attributes"]["version"] for b in same]
+            key = lambda n: [int(x) if x.isdigit() else 0 for x in n.split(".")]
+            if nums:
+                top = max(nums, key=key)
+                parts = top.split(".")
+                parts[-1] = str(int(parts[-1]) + 1) if parts[-1].isdigit() else parts[-1]
+                hint = f" The highest uploaded build of {ver} is {top}: use {'.'.join(parts)}."
+        print(f"FAIL: build {num} of version {ver or ', '.join(sorted(vers))} is already in App Store Connect: "
+              f"Apple refuses a repeated build number.{hint} Set it next to Build (+1) and try again.")
+        sys.exit(1)
+print(f"Build {num} is not in App Store Connect yet: OK")
+PYEOF
+) || exit 1
+'''
+            s += check.replace("BUNDLE", q(p["bundle"]), 1).replace("VERSION", q(self.v_version.get().strip()), 1)
+        return s
 
     def _save_flutter_opts(self, p):
         flavor = self.v_flavor.get().strip()
@@ -2255,9 +2434,9 @@ printf '%s' {q(data)} > "$notes"
             if not self._flutter_ready():
                 return
             d = shlex.quote(p["path"])
-            script = f'unset ASC_KEY_ID\n{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" {d}'
+            script = f'unset ASC_KEY_ID\n{self._build_number_sh(p, upload=False)}{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" {d}'
         else:
-            script = f'unset ASC_KEY_ID\ncd {shlex.quote(p["path"])} && "$REPO/ship.sh"'
+            script = f'unset ASC_KEY_ID\n{self._build_number_sh(p, upload=False)}cd {shlex.quote(p["path"])} && "$REPO/ship.sh"'
         self.run_job(f"Validate {p['name']} (offline)", script)
 
     def _asc_ready(self):
@@ -2281,9 +2460,9 @@ printf '%s' {q(data)} > "$notes"
         return True
 
     def _upload_script(self, p):
-        """bash: build, sign with the Apple Distribution identity and upload. BUILD_NUMBER is set here so every
-        upload is unique (Apple refuses a repeated build number) and known to the steps that follow."""
-        s = self._asc_env() + 'export BUILD_NUMBER=$(date -u +%Y%m%d%H%M)\necho "Build number: $BUILD_NUMBER"\n'
+        """bash: build, sign with the Apple Distribution identity and upload. BUILD_NUMBER is set here (the
+        project's build number mode) and known to the steps that follow."""
+        s = self._asc_env() + self._build_number_sh(p, upload=True)
         if p.get("kind") == "flutter":
             return s + f'{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" --upload {shlex.quote(p["path"])}'
         return s + f'cd {shlex.quote(p["path"])} && "$REPO/ship.sh" --upload'
@@ -2303,6 +2482,7 @@ printf '%s' {q(data)} > "$notes"
             if rc == 0:
                 self.logln("Build uploaded. Apple processes it in 5–30 minutes: see its status on the "
                            "App Store Connect tab, “Builds”.", "ok")
+                self._build_plus(p, quiet=True)
                 self.refresh_builds()
         self.run_job(f"Distribute {p['name']}: TestFlight", self._upload_script(p), on_done=done)
 
@@ -2375,8 +2555,10 @@ printf '%s' {q(data)} > "$notes"
                 if rc == 0:
                     self.logln("Done: the version is filled in and the build attached. On the App Store Connect website, "
                                "check the version page (screenshots, description) and press “Add for Review”.", "ok")
+                if rc == 0 or any("Waiting for App Store Connect to process" in l for l in lines):
+                    self._build_plus(p, quiet=True)  # uploaded: that number is taken even if a later step failed
                 self.refresh_builds()
-            self.run_job(f"Distribute {p['name']}: App Store", script, on_done=done)
+            self.run_job(f"Distribute {p['name']}: App Store", script, on_done=done, collect=True)
         bf = ttk.Frame(win)
         bf.pack(fill="x", padx=10, pady=10)
         ttk.Button(bf, text="Start", command=go).pack(side="right")
@@ -2436,7 +2618,8 @@ printf '%s' {q(data)} > "$notes"
     def _export(self, p, method, dest, dest_win):
         q = shlex.quote
         path = q(p["path"])
-        s = self._asc_env() + 'export BUILD_NUMBER=$(date -u +%Y%m%d%H%M)\n'
+        bn = self._build_number_sh(p, upload=False)
+        s = self._asc_env() + (bn or 'export BUILD_NUMBER=$(date -u +%Y%m%d%H%M)\n')
         if method == "appstore":
             if p.get("kind") == "flutter":
                 s += f'{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" {path} || exit 1\n'

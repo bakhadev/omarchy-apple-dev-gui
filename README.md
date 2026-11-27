@@ -94,8 +94,12 @@ The list shows every project in the projects folder: Swift (`xtool.yml`) and Flu
 
 Project settings (**Save** writes them to the project files):
 - **Bundle ID** — e.g. `com.company.app`; must match the App Store Connect record (`com.example.*` is not accepted).
-- **Version** — marketing version (1.0, 1.2.3). **Build** is set automatically on Distribute and Export (UTC date
-  and time) so it never repeats; “last” shows the newest build on disk.
+- **Version** — marketing version (1.0, 1.2.3); “last built” shows the build number of the newest build on disk.
+- **Build** — the build number (CFBundleVersion) for Validate, Export and Distribute: **pubspec** (the `+N` of
+  `version: 1.0.0+N`, the default for Flutter), **manual** (typed here) or **date (auto)** (UTC date and time, never
+  repeats). **+1** raises it (in pubspec mode it writes `pubspec.yaml`). Before an upload the number is checked
+  against App Store Connect, so a number already used for this version stops at once with the next free one; after
+  a successful upload it is raised by 1.
 - **Display name** — the name under the icon.
 - **Icon** — a 1024×1024 PNG; transparency is removed.
 - **No custom encryption** — writes `ITSAppUsesNonExemptEncryption = NO`, so TestFlight builds don't wait for the

@@ -3,6 +3,15 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## 0.1.3 — 2026-11-27
+
+- Projects tab: a **Build** row chooses the build number (CFBundleVersion) for Validate, Export and Distribute:
+  pubspec (the `+N` of pubspec.yaml; the default for Flutter projects), manual, or date (auto, the previous behavior;
+  still the default for Swift projects). **+1** raises it.
+- Before an upload the build number is checked against App Store Connect: a number already used for the same
+  version stops the task at once (instead of after the whole build and upload) and names the next free one.
+- After a successful upload the build number is raised by 1 (pubspec mode writes pubspec.yaml).
+
 ## 0.1.2 — 2026-11-27
 
 - Projects tab: the project settings column scrolls (scroll bar, mouse wheel) when the window is too short for it.
