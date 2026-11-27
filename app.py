@@ -25,7 +25,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from tkinter.scrolledtext import ScrolledText
 
 APP_TITLE = "Omarchy Apple Dev GUI"
-APP_VERSION = "0.1.1"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
+APP_VERSION = "0.1.2"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
 REPO_URL = "https://github.com/bakhadev/omarchy-apple-dev-gui"
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "OmarchyAppleDevGUI"
@@ -515,7 +515,7 @@ class App:
         self.build_id = desc.strip() if rc == 0 else ""
         root.title(f"{APP_TITLE} {APP_VERSION}" + (f"  ({self.build_id})" if self.build_id and
                                                     self.build_id != f"v{APP_VERSION}" else ""))
-        root.geometry("1150x820")
+        root.geometry("1150x880")
         root.minsize(950, 640)
         self._build_ui()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -601,7 +601,7 @@ class App:
                  "Update, repair, Flutter setup, version history", side="left", padx=(0, 6))
 
         # Tabs and log share a draggable split: drag the divider to give the log more room.
-        pw = ttk.PanedWindow(self.root, orient="vertical")
+        pw = self.pw = ttk.PanedWindow(self.root, orient="vertical")
         pw.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         self.nb = nb = ttk.Notebook(pw)
         pw.add(nb, weight=3)
@@ -630,6 +630,18 @@ class App:
         self.log.tag_config("cmd", foreground="#0550ae")
         self.log.tag_config("err", foreground="#cf222e")
         self.log.tag_config("ok", foreground="#1a7f37")
+        self.root.after(300, self._fit_split)
+
+    def _fit_split(self):
+        """Once at start: give the tabs the height the project settings column needs (its Distribute buttons
+        are at the bottom), leaving the log at least 110 px; the split stays draggable."""
+        self.root.update_idletasks()
+        total = self.pw.winfo_height()
+        if total <= 1:
+            self.root.after(300, self._fit_split)
+            return
+        need = self.settings_col.winfo_reqheight() + 45  # tab headers and the column's padding
+        self.pw.sashpos(0, max(200, min(need, total - 110)))
 
     def _build_projects(self, nb):
         f = ttk.Frame(nb)
@@ -656,8 +668,35 @@ class App:
                  "Open the build output folder (.ipa, .app): Swift xtool/, Flutter build/ios-linux/",
                  side="left", padx=6)
 
-        right = ttk.LabelFrame(f, text="Project settings")
-        right.pack(side="left", fill="y", padx=6, pady=6)
+        # The settings column scrolls when the tab is shorter than it (small screen, high DPI scaling, or the log
+        # divider dragged up); otherwise the buttons at its bottom, Distribute among them, were cut off.
+        holder = ttk.Frame(f)
+        holder.pack(side="left", fill="y", padx=6, pady=6)
+        canvas = tk.Canvas(holder, highlightthickness=0, borderwidth=0)
+        sb = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=sb.set)
+        canvas.pack(side="left", fill="y")
+        right = self.settings_col = ttk.LabelFrame(canvas, text="Project settings")
+        canvas.create_window(0, 0, window=right, anchor="nw")
+
+        def fit(_=None):
+            w, h = right.winfo_reqwidth(), right.winfo_reqheight()
+            canvas.configure(width=w, scrollregion=(0, 0, w, h))
+            if h > canvas.winfo_height() > 1:
+                if not sb.winfo_ismapped():
+                    sb.pack(side="left", fill="y")
+            elif sb.winfo_ismapped():
+                sb.pack_forget()
+                canvas.yview_moveto(0)
+
+        def wheel(e):
+            w = self.root.winfo_containing(e.x_root, e.y_root)
+            if sb.winfo_ismapped() and w is not None and str(w).startswith(str(holder)):
+                canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
+
+        right.bind("<Configure>", fit)
+        canvas.bind("<Configure>", fit)
+        self.root.bind_all("<MouseWheel>", wheel, add="+")
         self.v_bundle = tk.StringVar()
         self.v_version = tk.StringVar()
         self.v_display = tk.StringVar()

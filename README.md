@@ -7,6 +7,8 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 [Русская версия](README.ru.md)
 
+![Omarchy Apple Dev GUI: projects, project settings and the Xcode-style actions](docs/screenshot.png)
+
 > **Unofficial.** This project is not affiliated with omarchy-apple-dev or with Apple. It only drives the
 > omarchy-apple-dev scripts; all building, signing and uploading is done by them.
 

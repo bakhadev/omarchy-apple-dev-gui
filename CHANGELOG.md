@@ -3,6 +3,14 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## 0.1.2 — 2026-11-27
+
+- Projects tab: the project settings column scrolls (scroll bar, mouse wheel) when the window is too short for it.
+  On small screens, with high DPI scaling or with the status details open, its bottom buttons (Distribute:
+  TestFlight / App Store, App log, Crash reports) were cut off and unreachable.
+- At start the split between the tabs and the log gives the tabs the height that column needs (the log keeps
+  at least 110 px; the default window is 60 px taller), so it shows every project action without scrolling.
+
 ## 0.1.1 — 2026-11-27
 
 - Flutter builds: plugin xibs the Linux ibtool cannot compile are left out before the build when the app does

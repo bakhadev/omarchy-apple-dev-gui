@@ -8,6 +8,8 @@
 
 [English version](README.md)
 
+![Omarchy Apple Dev GUI: проекты, настройки проекта и действия как в Xcode](docs/screenshot.png)
+
 > **Неофициальный проект.** Не связан с omarchy-apple-dev и с Apple. Программа только запускает скрипты
 > omarchy-apple-dev; собирают, подписывают и загружают именно они.
 
