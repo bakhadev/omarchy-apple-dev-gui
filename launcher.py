@@ -1,6 +1,6 @@
-# Entry point of OmarchyAppleDevGUI.exe. Runs app.py from the exe's folder when it is
-# there (so the interface updates by editing/pulling app.py, no rebuild), else the
-# copy bundled into the exe. OMARCHY_GUI_BUNDLED=1 forces the bundled copy.
+# Entry point of OmarchyAppleDevGUI.exe. Runs app.py (with the ogui/ package beside it) from
+# the exe's folder when it is there (so the interface updates by editing/pulling, no rebuild),
+# else the copy bundled into the exe. OMARCHY_GUI_BUNDLED=1 forces the bundled copy.
 import os
 import runpy
 import sys

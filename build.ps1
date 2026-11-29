@@ -1,5 +1,5 @@
-# Builds OmarchyAppleDevGUI.exe (a single file with app.py bundled inside) next to this script.
-# Needed for a release, or when launcher.py changes; changes to app.py next to the exe apply on restart.
+# Builds OmarchyAppleDevGUI.exe (a single file with app.py and ogui/ bundled inside) next to this script.
+# Needed for a release, or when launcher.py changes; changes to app.py or ogui/ next to the exe apply on restart.
 # Requires Python 3.11+ for Windows (py launcher). Output: .\OmarchyAppleDevGUI.exe and its SHA-256.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot

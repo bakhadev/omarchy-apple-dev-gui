@@ -3,6 +3,14 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## 0.1.4 — 2026-11-29
+
+- Code split: `app.py` (2775 lines) is now the entry point with the window and tabs (~620 lines); the rest moved to
+  the `ogui/` package — config, helpers, icons, WSL scripts, and one mixin module per area (jobs, status,
+  maintenance, projects, new project, distribute, App Store Connect). No behavior changes; method bodies are moved
+  unchanged. Updating by `git pull` next to the exe keeps working, also with older exes.
+- Unused imports removed.
+
 ## 0.1.3 — 2026-11-27
 
 - Projects tab: a **Build** row chooses the build number (CFBundleVersion) for Validate, Export and Distribute:

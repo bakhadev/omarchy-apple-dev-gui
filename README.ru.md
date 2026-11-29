@@ -171,12 +171,18 @@ cd omarchy-apple-dev-gui
 powershell -ExecutionPolicy Bypass -File build.ps1   # нужен Python 3.11+ для Windows
 ```
 
-`OmarchyAppleDevGUI.exe` — небольшой загрузчик со встроенным `app.py`. Если рядом с exe лежит `app.py`, используется
-он: интерфейс можно править или обновлять через `git pull` и просто перезапускать, без пересборки.
+`OmarchyAppleDevGUI.exe` — небольшой загрузчик со встроенным интерфейсом (`app.py` и пакет `ogui/`). Если рядом с exe
+лежит `app.py`, используются он и папка `ogui/` рядом: интерфейс можно править или обновлять через `git pull` и просто
+перезапускать, без пересборки.
+
+Устройство кода: `app.py` — точка входа (окно, вкладки, общая обвязка); остальное в `ogui/` — `config.py` (константы,
+файл настроек), `helpers.py`, `icons.py` (удаление прозрачности PNG), `scripts.py` (bash/Python, выполняемые в WSL) и по
+модулю на область: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_project.py`, `distribute.py`,
+`appstore.py`. Каждая область — mixin-класс, от которого наследуется `App`.
 
 ## Версии
 
-[Semantic Versioning](https://semver.org): `APP_VERSION` в `app.py`, раздел в [CHANGELOG.md](CHANGELOG.md) и git-тег
+[Semantic Versioning](https://semver.org): `APP_VERSION` в `ogui/config.py`, раздел в [CHANGELOG.md](CHANGELOG.md) и git-тег
 `vX.Y.Z`. В заголовке окна — версия (и `git describe` при запуске из клона репозитория).
 
 ## Лицензия

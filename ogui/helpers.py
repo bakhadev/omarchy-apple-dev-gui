@@ -1,0 +1,123 @@
+"""Small helpers: process output decoding, quiet runs, path conversion, tooltips, notifications, usbipd."""
+import ctypes
+import os
+import re
+import shlex
+import subprocess
+
+import tkinter as tk
+
+from ogui.config import APPLE_VID, NOWIN
+
+
+def dec(b):
+    """wsl.exe prints its own messages in UTF-16LE, Linux programs in UTF-8."""
+    if not b:
+        return ""
+    if len(b) > 3 and b.count(b"\x00") > len(b) // 4:
+        return b.decode("utf-16-le", errors="replace").replace("\x00", "")
+    return b.decode("utf-8", errors="replace")
+
+
+def run_quiet(argv, timeout=60):
+    try:
+        p = subprocess.run(argv, capture_output=True, timeout=timeout, creationflags=NOWIN,
+                           stdin=subprocess.DEVNULL)
+        return p.returncode, dec(p.stdout) + dec(p.stderr)
+    except FileNotFoundError:
+        return 127, f"{argv[0]}: not found"
+    except subprocess.TimeoutExpired:
+        return 124, "timed out"
+
+
+def shpath(p):
+    """Quote a Linux path for bash, keeping a leading ~ expandable."""
+    if p in ("~", ""):
+        return '"$HOME"'
+    if p.startswith("~/"):
+        return '"$HOME"/' + shlex.quote(p[2:])
+    return shlex.quote(p)
+
+
+def win_to_linux(p, distro):
+    """\\\\wsl.localhost\\<distro>\\home\\x -> /home/x ; D:\\x -> /mnt/d/x ; Linux paths unchanged."""
+    p = p.strip()
+    if p.startswith("/") and not p.startswith("//"):
+        return p
+    q = p.replace("/", "\\")
+    m = re.match(r"^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(\\.*)?$", q, re.I)
+    if m:
+        if m.group(1).lower() != distro.lower():
+            raise ValueError(f"the folder is in another WSL distro ({m.group(1)})")
+        return (m.group(2) or "\\").replace("\\", "/")
+    m = re.match(r"^([A-Za-z]):\\?(.*)$", q)
+    if m:
+        rest = m.group(2).replace("\\", "/").rstrip("/")
+        return f"/mnt/{m.group(1).lower()}" + ("/" + rest if rest else "")
+    raise ValueError(f"unrecognized path {p}")
+
+
+class Tooltip:
+    def __init__(self, widget, text):
+        self.widget, self.text, self.tip = widget, text, None
+        widget.bind("<Enter>", self.show, add="+")
+        widget.bind("<Leave>", self.hide, add="+")
+        widget.bind("<ButtonPress>", self.hide, add="+")
+
+    def show(self, _=None):
+        if self.tip:
+            return
+        x = self.widget.winfo_rootx() + 12
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        self.tip = tw = tk.Toplevel(self.widget)
+        tw.wm_overrideredirect(True)
+        tw.wm_geometry(f"+{x}+{y}")
+        tk.Label(tw, text=self.text, justify="left", background="#ffffe0", relief="solid", borderwidth=1,
+                 wraplength=420, padx=6, pady=4).pack()
+
+    def hide(self, _=None):
+        if self.tip:
+            self.tip.destroy()
+            self.tip = None
+
+
+class FLASHWINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_uint), ("hwnd", ctypes.c_void_p), ("dwFlags", ctypes.c_uint),
+                ("uCount", ctypes.c_uint), ("dwTimeout", ctypes.c_uint)]
+
+
+def windows_notify(root, title, message):
+    """Flash the taskbar button until the window is focused, and show a Windows notification."""
+    try:
+        hwnd = int(root.wm_frame(), 16)
+        fi = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x3 | 0xC, 0, 0)  # FLASHW_ALL | FLASHW_TIMERNOFG
+        ctypes.windll.user32.FlashWindowEx(ctypes.byref(fi))
+    except Exception:
+        pass
+    ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+          "$n=New-Object System.Windows.Forms.NotifyIcon;$n.Icon=[System.Drawing.SystemIcons]::Information;"
+          "$n.Visible=$true;$n.ShowBalloonTip(10000,$env:OG_T,$env:OG_M,'Info');Start-Sleep 11;$n.Dispose()")
+    try:
+        subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                         env=dict(os.environ, OG_T=title, OG_M=message), creationflags=NOWIN,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def usbipd_iphones():
+    rc, out = run_quiet(["usbipd", "list"], timeout=20)
+    if rc == 127:
+        return None
+    res, section = [], None
+    for line in out.splitlines():
+        if line.startswith("Connected"):
+            section = "c"
+            continue
+        if line.startswith("Persisted"):
+            section = "p"
+            continue
+        m = re.match(r"^(\S+)\s+([0-9a-fA-F]{4}):([0-9a-fA-F]{4})\s+(.*?)\s{2,}(\S.*)$", line.rstrip())
+        if section == "c" and m and m.group(2).lower() == APPLE_VID:
+            res.append({"busid": m.group(1), "name": m.group(4).strip(), "state": m.group(5).strip()})
+    return res
