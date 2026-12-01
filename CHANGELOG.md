@@ -12,6 +12,9 @@ each version is a git tag `vX.Y.Z`.
   image stretched and blurry: Tk always used the first image of the .ico. The .ico now has every size Windows asks
   for, and the window gets the exact one. One design at every size (the prompt, without the phone outline), so
   the title bar, the taskbar and the exe match.
+- **Copy from the log.** Select text and press Ctrl+C (Ctrl+A selects everything; both work on a Russian layout too),
+  or right-click: Copy, Select all, Copy all. With “Errors only” on, only the visible lines are copied. The log can
+  no longer be edited by typing into it. The same goes for the History and Git history windows.
 - **Bottom bar with the version and an Update button.** When GitHub has a newer release, “Version X is available —
   what's new” and **⬆ Update to X** appear at the bottom of the window (instead of a link in the Status panel).
   Update pulls a git checkout, or downloads the release's exe, checks its SHA-256, swaps it and restarts.

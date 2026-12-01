@@ -5,9 +5,9 @@ import time
 
 import tkinter as tk
 from tkinter import messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
 
 from ogui.config import APP_TITLE
+from ogui.helpers import LogText
 from ogui.scripts import JOBS_DIR, JOBS_LIST
 
 TAIL_BYTES = 200_000  # the log pane shows the end of a long log
@@ -85,7 +85,7 @@ class HistoryMixin:
         for tag, color in (("ok", "#1a7f37"), ("bad", "#cf222e"), ("warn", "#9a6700"), ("run", "#0550ae")):
             tree.tag_configure(tag, foreground=color)
         pw.add(tree, weight=2)
-        detail = ScrolledText(pw, height=12, font=("Consolas", 9), wrap="word")
+        detail = LogText(pw, height=12, font=("Consolas", 9), wrap="word")
         pw.add(detail, weight=3)
         jobs = {}
 

@@ -19,11 +19,10 @@ import webbrowser
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
 
 from ogui import config
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
-from ogui.helpers import Tooltip, run_quiet, set_window_icon, shpath, win_to_linux
+from ogui.helpers import LogText, Tooltip, run_quiet, set_window_icon, shpath, win_to_linux
 from ogui.scripts import PRELUDE
 from ogui.jobs import JobsMixin
 from ogui.status import StatusMixin
@@ -189,7 +188,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.progress = ttk.Progressbar(lbar, mode="indeterminate", length=160)
         self.progress.pack(side="right", padx=6)
         self._build_log_tools(lbar, logf)
-        self.log = ScrolledText(logf, height=8, font=("Consolas", 9), wrap="word")
+        self.log = LogText(logf, height=8, font=("Consolas", 9), wrap="word")
         self.log.pack(fill="both", expand=True, padx=6, pady=6)
         self._config_log_tags()
         self.root.after(300, self._fit_split)

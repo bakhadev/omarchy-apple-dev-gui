@@ -6,6 +6,7 @@ import shlex
 import subprocess
 
 import tkinter as tk
+from tkinter.scrolledtext import ScrolledText
 
 from ogui.config import APPLE_VID, NOWIN
 
@@ -44,6 +45,65 @@ def set_window_icon(root, ico_path):
         icon = u.LoadImageW(None, str(ico_path), 1, n, n, 0x10)
         if icon:
             u.SetClassLongPtrW(hwnd, index, icon)
+
+
+class LogText(ScrolledText):
+    """A read-only text pane whose text can be selected and copied: Ctrl+C / Ctrl+Insert, Ctrl+A (also on a Russian
+    layout) and a right-click menu. It stays “disabled”, so no key edits it; insert() and delete() from code still
+    work. Copying skips lines hidden with elide (“Errors only”): what you see is what you copy."""
+    COPY_KEYS = ("c", "C", "Cyrillic_es", "Cyrillic_ES", "Insert")
+    SELECT_ALL_KEYS = ("a", "A", "Cyrillic_ef", "Cyrillic_EF")
+
+    def __init__(self, master=None, **kw):
+        super().__init__(master, state="disabled", **kw)
+        # A disabled Text does not take the focus on a click, and without it Ctrl+C goes elsewhere
+        self.bind("<Button-1>", lambda e: self.focus_set(), add=True)
+        for key in self.COPY_KEYS:
+            self.bind(f"<Control-Key-{key}>", lambda e: self.copy_selection() or "break")
+        for key in self.SELECT_ALL_KEYS:
+            self.bind(f"<Control-Key-{key}>", lambda e: self.select_all() or "break")
+        self.menu = tk.Menu(self, tearoff=False)
+        self.menu.add_command(label="Copy", accelerator="Ctrl+C", command=self.copy_selection)
+        self.menu.add_command(label="Select all", accelerator="Ctrl+A", command=self.select_all)
+        self.menu.add_separator()
+        self.menu.add_command(label="Copy all", command=self.copy_all)
+        self.bind("<Button-3>", self._popup)
+
+    def insert(self, *args, **kw):
+        return self._writable(super().insert, *args, **kw)
+
+    def delete(self, *args, **kw):
+        return self._writable(super().delete, *args, **kw)
+
+    def _writable(self, fn, *args, **kw):
+        self.configure(state="normal")
+        try:
+            return fn(*args, **kw)
+        finally:
+            self.configure(state="disabled")
+
+    def visible_text(self, start, end):
+        return self.tk.call(self._w, "get", "-displaychars", start, end)
+
+    def _to_clipboard(self, text):
+        if text:
+            self.clipboard_clear()
+            self.clipboard_append(text)
+
+    def copy_selection(self):
+        if self.tag_ranges("sel"):
+            self._to_clipboard(self.visible_text("sel.first", "sel.last"))
+
+    def copy_all(self):
+        self._to_clipboard(self.visible_text("1.0", "end-1c"))
+
+    def select_all(self):
+        self.tag_add("sel", "1.0", "end-1c")
+
+    def _popup(self, event):
+        self.focus_set()
+        self.menu.entryconfigure("Copy", state="normal" if self.tag_ranges("sel") else "disabled")
+        self.menu.tk_popup(event.x_root, event.y_root)
 
 
 def run_quiet(argv, timeout=60):
