@@ -283,3 +283,71 @@ ls -1dt "$J"/*/ 2>/dev/null | while read -r d; do
   fi
 done
 '''
+
+# Python for "$PY" -c, run in "$REPO/tools": uploads an .ipa with omarchy-apple-dev's own asc.upload() and prints
+# its progress, which asc.upload() does not. Two hooks, nothing else changed: each upload part's body is sent
+# through a reader that counts bytes (“upload: 41% (52.3 / 127.6 MB)”), and asc.call() reports when the file is
+# committed and how Apple's processing of it goes. Without asc.API, call or upload it fails loudly, never silently.
+UPLOAD_PY = r'''
+import os, sys, time, urllib.request
+import asc
+
+ipa = sys.argv[1]
+total = os.path.getsize(ipa)
+sent, shown, processing = 0, [-1, 0.0], [None]
+
+
+def report(force=False):
+    pct = 100 if not total else min(100, sent * 100 // total)
+    now = time.monotonic()
+    if force or (pct != shown[0] and now - shown[1] >= 0.5):
+        shown[:] = [pct, now]
+        print(f"upload: {pct}% ({sent / 1e6:.1f} / {total / 1e6:.1f} MB)", flush=True)
+
+
+class Counting:
+    """A request body http.client reads in blocks: every block read is a block about to be sent."""
+    def __init__(self, data):
+        self.data, self.pos = data, 0
+
+    def read(self, n=-1):
+        global sent
+        n = len(self.data) - self.pos if n is None or n < 0 else n
+        block = self.data[self.pos:self.pos + n]
+        self.pos += len(block)
+        sent += len(block)
+        report()
+        return block
+
+
+real_urlopen, real_call = urllib.request.urlopen, asc.call
+
+
+def urlopen(req, *args, **kwargs):
+    if isinstance(req, urllib.request.Request) and isinstance(req.data, bytes) and \
+            not req.full_url.startswith(asc.API):  # an upload part, not an API call
+        size = len(req.data)
+        req.data = Counting(req.data)  # resets Content-length: set it again, or urllib would send it chunked
+        req.add_unredirected_header("Content-length", str(size))
+    return real_urlopen(req, *args, **kwargs)
+
+
+def call(method, path, body=None):
+    global sent
+    if method == "PATCH" and path.startswith("/v1/buildUploadFiles/"):
+        sent = total
+        report(force=True)
+    r = real_call(method, path, body)
+    if method == "PATCH" and path.startswith("/v1/buildUploadFiles/"):
+        print("== Apple is checking the upload ==", flush=True)
+    elif method == "GET" and path.startswith("/v1/buildUploads/"):
+        state = ((r.get("data") or {}).get("attributes") or {}).get("state") or {}
+        if state.get("state") != processing[0]:
+            processing[0] = state.get("state")
+            print(f"processing: {processing[0]}", flush=True)
+    return r
+
+
+urllib.request.urlopen, asc.call = urlopen, call
+asc.upload(ipa)
+'''

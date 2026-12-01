@@ -137,8 +137,14 @@ class JobsMixin:
         if job["collect"]:
             job["lines"].append(text)
         tag = "err" if re.search(r"\b(FAIL|error|Error|ERROR|fatal)\b", text) else None
-        self.logln(text, tag)
         info = parse_line(text)
+        if info and "percent" in info:  # the bar shows every step; the log keeps every 10%, not a hundred lines
+            step = (info["label"], info["percent"] // 10)
+            if step != job.get("logged_step"):
+                job["logged_step"] = step
+                self.logln(text, tag)
+        else:
+            self.logln(text, tag)
         if info and self.job is job:
             self.post("call", self.progress_line, info)
 

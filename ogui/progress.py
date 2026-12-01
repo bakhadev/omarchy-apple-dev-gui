@@ -10,8 +10,8 @@ from tkinter import ttk
 
 STAGE = re.compile(r"^==\s*(?:\d+\.\s*)?(?P<name>\S.*?)\s*==$")
 PERCENT = (
-    # tools/asc.py upload, one line per part sent: “upload: 3/12 parts, 41% (52.3 / 127.6 MB)”
-    (re.compile(r"^upload: \d+/\d+ parts?, (?P<pct>\d{1,3})%"), "Upload"),
+    # the App Store Connect upload (scripts.UPLOAD_PY): “upload: 41% (52.3 / 127.6 MB)”
+    (re.compile(r"^upload: (?P<pct>\d{1,3})%"), "Upload"),
     # git clone --progress
     (re.compile(r"^(?:remote: )?(?P<what>Receiving objects|Resolving deltas|Updating files):\s+(?P<pct>\d{1,3})%"),
      None),

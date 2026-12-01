@@ -7,9 +7,12 @@ each version is a git tag `vX.Y.Z`.
 
 - **Task progress you can read.** The endlessly running bar (and the leftover green square when idle) is gone.
   Beside the log: the current stage of a build (“Package”, “Upload to App Store Connect”) and the elapsed time,
-  also for a task reattached after a restart. A bar with a percentage appears only when the output states one:
-  git clone, and the App Store Connect upload once omarchy-apple-dev prints its progress
-  (`upload: 3/12 parts, 41% …`).
+  also for a task reattached after a restart. A bar with a percentage appears when there is one to show: git clone
+  and the upload to App Store Connect.
+- **Upload progress for TestFlight and the App Store:** “Upload 41% · 3:47” and a bar while the .ipa is sent, then
+  Apple's check of the upload as a stage. The build is made by ship.sh as before (signed with your Apple identity);
+  the upload uses omarchy-apple-dev's own `asc.py` upload, with the bytes counted as they go. The log keeps every
+  10%, not a hundred lines.
 - The menu bar is removed for now: the buttons already hold every command. Its keyboard shortcuts stay (Ctrl+N,
   Ctrl+S, F5, Ctrl+F, Ctrl+1…4, F1, Ctrl+Q).
 - The app icon is gray instead of blue.

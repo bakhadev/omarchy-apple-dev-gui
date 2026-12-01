@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 from ogui.config import APP_TITLE, save_cfg
 from ogui.helpers import Tooltip, shpath, win_to_linux
 from ogui.jobs import heavy
+from ogui.scripts import UPLOAD_PY
 
 
 class DistributeMixin:
@@ -150,11 +151,22 @@ echo "Reports: $n. Files: $out"
 
     def _upload_script(self, p):
         """bash: build, sign with the Apple Distribution identity and upload. BUILD_NUMBER is set here (the
-        project's build number mode) and known to the steps that follow."""
-        s = self._asc_env() + self._build_number_sh(p, upload=True)
+        project's build number mode) and known to the steps that follow. ship.sh runs without --upload (with
+        ASC_KEY_ID set it still signs with the Apple identity) and UPLOAD_PY uploads the .ipa it wrote, with the
+        same asc.upload() but printing the progress. The script ends in one && chain: callers append “|| exit 1”."""
+        q = shlex.quote(p["path"])
+        s = (self._asc_env() + self._build_number_sh(p, upload=True) +
+             f"read -r -d '' upload_py <<'PYEOF'\n{UPLOAD_PY.strip()}\nPYEOF\nstamp=$(mktemp)\n"
+             'fresh_ipa() { [ -f "$1" ] && [ "$1" -nt "$stamp" ] || '
+             '{ echo "error: the build wrote no new .ipa (${1:-none found}); nothing was uploaded" >&2; return 1; }; }\n')
         if p.get("kind") == "flutter":
-            return s + f'{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" --upload {shlex.quote(p["path"])}'
-        return s + f'cd {shlex.quote(p["path"])} && "$REPO/ship.sh" --upload'
+            build = (f'{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" {q} && '
+                     f'ipa={q}/build/ios-linux/Runner-store.ipa && fresh_ipa "$ipa"')
+        else:
+            build = (f'cd {q} && "$REPO/ship.sh" && '
+                     'ipa=$(find "$PWD/xtool" -maxdepth 1 -name "*.ipa" -newer "$stamp" -print -quit); fresh_ipa "$ipa"')
+        return s + (f'{build} && echo "== Upload to App Store Connect ==" && '
+                    '(cd "$REPO/tools" && "$PY" -c "$upload_py" "$ipa")')
 
     @heavy
     def upload(self):
@@ -206,7 +218,7 @@ echo "Reports: $n. Files: $out"
             data = json.dumps([{"language": "en-US", "text": notes}], ensure_ascii=False)
             q = shlex.quote
             script = self._upload_script(p) + " || exit 1\n" + f'''
-echo "== Waiting for App Store Connect to process build $BUILD_NUMBER…"
+echo "== Apple is processing build $BUILD_NUMBER =="
 ver=$(cd "$REPO/tools" && "$PY" - {q(p["bundle"])} "$BUILD_NUMBER" <<'PYEOF'
 import sys, time, asc
 bid, num = sys.argv[1], sys.argv[2]

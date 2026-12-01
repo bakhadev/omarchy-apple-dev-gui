@@ -17,8 +17,8 @@ def test_stage_headers(line, stage):
 
 
 @pytest.mark.parametrize("line, percent, label", [
-    ("upload: 3/12 parts, 41% (52.3 / 127.6 MB)", 41, "Upload"),
-    ("upload: 1/1 part, 100%", 100, "Upload"),
+    ("upload: 41% (52.3 / 127.6 MB)", 41, "Upload"),
+    ("upload: 100% (127.6 / 127.6 MB)", 100, "Upload"),
     ("Receiving objects:  45% (450/1000), 1.2 MiB | 3 MiB/s", 45, "Receiving objects"),
     ("remote: Resolving deltas: 100% (20/20)", 100, "Resolving deltas"),
 ])
