@@ -22,6 +22,13 @@ each version is a git tag `vX.Y.Z`.
   were gone (and localized `.strings` would not build). It now says how many of the three are in place.
 - “Repair” also sets those xcspec values as root: `install-toolchain.sh` only warns about them when the toolchain is
   root-owned (AUR `swift-bin` in `/usr/lib/swift`), so neither Repair nor Update could restore them before.
+- App icon: transparency is also removed from palette PNGs (`tRNS`) and from grey or RGB PNGs with a transparent
+  colour, which the App Store rejects as well (ITMS-90717); before, only an alpha channel was. Colour-space chunks
+  (`sRGB`, `iCCP`, `gAMA`, `cHRM`) and `pHYs` are kept.
+- “VS Code” starts `code` without a shell: a path with `&`, `|` or `%` can no longer run another command.
+- Tests: `pytest` (73 tests: paths, bash quoting, `usbipd list` parsing, icon flattening with every PNG filter,
+  build numbers and the pubspec `sed`, settings, Swift xcspec check/apply). `python -m pytest` from the repository
+  root, before a release build.
 
 ## 0.1.4 — 2026-11-29
 
