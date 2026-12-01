@@ -268,3 +268,18 @@ else
   echo "FAIL: unknown project type (no xtool.yml or pubspec.yaml)"
 fi
 '''
+
+# Every job directory (newest first), for the task history window. Read-only, unlike JOBS_SCAN.
+# J|name|state|rc|end epoch (rc file mtime)|log size|title
+JOBS_LIST = r'''
+J="$HOME/''' + JOBS_DIR + r'''"
+ls -1dt "$J"/*/ 2>/dev/null | while read -r d; do
+  d=${d%/}; n=$(basename "$d"); t=$(head -1 "$d/title" 2>/dev/null)
+  sz=$(stat -c %s "$d/log" 2>/dev/null || echo 0)
+  if [ -f "$d/rc" ]; then echo "J|$n|done|$(cat "$d/rc")|$(stat -c %Y "$d/rc")|$sz|$t"
+  else p=$(cat "$d/pgid" 2>/dev/null)
+    if [ -n "$p" ] && kill -0 -- -"$p" 2>/dev/null; then echo "J|$n|running|||$sz|$t"
+    else echo "J|$n|dead||$(stat -c %Y "$d/log" 2>/dev/null)|$sz|$t"; fi
+  fi
+done
+'''
