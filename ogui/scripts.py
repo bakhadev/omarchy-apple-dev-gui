@@ -286,11 +286,14 @@ done
 
 # Python for "$PY" -c, run in "$REPO/tools": uploads an .ipa with omarchy-apple-dev's own asc.upload() and prints
 # its progress, which asc.upload() does not. Two hooks, nothing else changed: each upload part's body is sent
-# through a reader that counts bytes (“upload: 41% (52.3 / 127.6 MB)”), and asc.call() reports when the file is
-# committed and how Apple's processing of it goes. Without asc.API, call or upload it fails loudly, never silently.
+# through a reader that counts bytes (“upload: 41% (52.3 / 127.6 MB)”) and is sent again when the connection
+# drops (Apple's upload servers reset it now and then, which failed the whole task), and asc.call() reports when
+# the file is committed and how Apple's processing of it goes. Without asc.API, call or upload it fails loudly.
 UPLOAD_PY = r'''
-import os, sys, time, urllib.request
+import http.client, os, sys, time, urllib.error, urllib.request
 import asc
+
+RETRY_WAITS = [5, 15, 30]  # seconds before each new attempt of a part whose connection dropped
 
 ipa = sys.argv[1]
 total = os.path.getsize(ipa)
@@ -324,12 +327,24 @@ real_urlopen, real_call = urllib.request.urlopen, asc.call
 
 
 def urlopen(req, *args, **kwargs):
-    if isinstance(req, urllib.request.Request) and isinstance(req.data, bytes) and \
-            not req.full_url.startswith(asc.API):  # an upload part, not an API call
-        size = len(req.data)
-        req.data = Counting(req.data)  # resets Content-length: set it again, or urllib would send it chunked
-        req.add_unredirected_header("Content-length", str(size))
-    return real_urlopen(req, *args, **kwargs)
+    global sent
+    if not (isinstance(req, urllib.request.Request) and isinstance(req.data, bytes)
+            and not req.full_url.startswith(asc.API)):  # an API call, not an upload part
+        return real_urlopen(req, *args, **kwargs)
+    body, before = req.data, sent
+    for attempt, wait in enumerate(RETRY_WAITS + [None], 1):
+        req.data = Counting(body)  # resets Content-length: set it again, or urllib would send it chunked
+        req.add_unredirected_header("Content-length", str(len(body)))
+        try:
+            return real_urlopen(req, *args, **kwargs)
+        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError, OSError) as e:
+            server = isinstance(e, urllib.error.HTTPError)
+            if wait is None or (server and e.code < 500):  # out of attempts, or Apple refused this part
+                raise
+            sent = before  # the part is sent again from its start
+            print(f"upload: the connection dropped ({e}); sending this part again in {wait} s "
+                  f"(attempt {attempt + 1} of {len(RETRY_WAITS) + 1})", flush=True)
+            time.sleep(wait)
 
 
 def call(method, path, body=None):

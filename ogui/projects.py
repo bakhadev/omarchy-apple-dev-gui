@@ -363,25 +363,44 @@ done
         if upload and mode != "date":
             check = r'''(cd "$REPO/tools" && "$PY" - BUNDLE VERSION "$BUILD_NUMBER" <<'PYEOF'
 import sys, asc
+from datetime import datetime
 bid, ver, num = sys.argv[1:4]
+key = lambda n: [int(x) if x.isdigit() else 0 for x in n.split(".")]
 apps = [a for a in asc.call("GET", f"/v1/apps?filter[bundleId]={bid}")["data"] if a["attributes"]["bundleId"] == bid]
 if apps:
-    r = asc.call("GET", f"/v1/builds?filter[app]={apps[0]['id']}&filter[version]={num}&include=preReleaseVersion&limit=50")
+    app = apps[0]["id"]
+    r = asc.call("GET", f"/v1/builds?filter[app]={app}&filter[version]={num}&include=preReleaseVersion&limit=50")
     vers = {i["attributes"]["version"] for i in r.get("included", []) if i["type"] == "preReleaseVersions"}
-    if r["data"] and (not ver or ver in vers):
-        hint = ""
-        if ver:
-            same = asc.call("GET", f"/v1/builds?filter[app]={apps[0]['id']}&filter[preReleaseVersion.version]={ver}"
-                                   "&sort=-uploadedDate&limit=200")["data"]
-            nums = [b["attributes"]["version"] for b in same]
-            key = lambda n: [int(x) if x.isdigit() else 0 for x in n.split(".")]
-            if nums:
-                top = max(nums, key=key)
-                parts = top.split(".")
-                parts[-1] = str(int(parts[-1]) + 1) if parts[-1].isdigit() else parts[-1]
-                hint = f" The highest uploaded build of {ver} is {top}: use {'.'.join(parts)}."
-        print(f"FAIL: build {num} of version {ver or ', '.join(sorted(vers))} is already in App Store Connect: "
-              f"Apple refuses a repeated build number.{hint} Set it next to Build (+1) and try again.")
+    built = bool(r["data"]) and (not ver or ver in vers)
+    # Uploads Apple received but has not turned into a build yet (processing), or rejected, take their number too,
+    # and a new one must be higher. AWAITING_UPLOAD never sent its file (a dropped connection): Apple lets that
+    # number be used again.
+    taken = [(u["attributes"].get("cfBundleVersion") or "", (u["attributes"].get("state") or {}).get("state") or "?",
+              u["attributes"].get("createdDate") or "")
+             for u in asc.call("GET", f"/v1/apps/{app}/buildUploads?limit=200")["data"]
+             if (not ver or u["attributes"].get("cfBundleShortVersionString") == ver)
+             and (u["attributes"].get("state") or {}).get("state") != "AWAITING_UPLOAD"]
+    nums = [t[0] for t in taken]
+    if ver:
+        nums += [b["attributes"]["version"] for b in asc.call(
+            "GET", f"/v1/builds?filter[app]={app}&filter[preReleaseVersion.version]={ver}&limit=200")["data"]]
+    top = max(nums, key=key) if nums else ""
+    if built or (top and key(num) <= key(top)):
+        parts = top.split(".")
+        parts[-1] = str(int(parts[-1]) + 1) if parts[-1].isdigit() else parts[-1]
+        use = f" Use {'.'.join(parts)}: higher than {top}, the highest of {ver} so far." if top else ""
+        same = [t for t in taken if t[0] == num]
+        when = lambda d: datetime.fromisoformat(d).astimezone().strftime("%Y-%m-%d %H:%M") if d else "?"
+        if built:
+            why = f"build {num} of version {ver or ', '.join(sorted(vers))} is already in App Store Connect."
+        elif same:
+            why = (f"build {num} was uploaded at {when(same[0][2])} and Apple's state of it is {same[0][1]}"
+                   + (": it will appear in App Store Connect without another upload." if same[0][1] == "PROCESSING"
+                      else "."))
+        else:
+            why = f"Apple needs a build number higher than the last one it received ({top})."
+        print(f"FAIL: {why} Apple refuses a repeated or lower build number.{use} "
+              "Set it next to Build (+1) and try again.")
         sys.exit(1)
 print(f"Build {num} is not in App Store Connect yet: OK")
 PYEOF

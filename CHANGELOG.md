@@ -13,6 +13,11 @@ each version is a git tag `vX.Y.Z`.
   Apple's check of the upload as a stage. The build is made by ship.sh as before (signed with your Apple identity);
   the upload uses omarchy-apple-dev's own `asc.py` upload, with the bytes counted as they go. The log keeps every
   10%, not a hundred lines.
+- **An upload survives a dropped connection.** Apple's upload servers reset the connection now and then, which
+  failed the whole task after the build; the part is now sent again (up to 4 attempts).
+- **Build number check sees uploads still in processing.** It looked only at finished builds, so a build that Apple
+  was still processing passed the check and the upload was refused with HTTP 409 after the whole build. It now
+  says so (“build 15 … is PROCESSING: it will appear without another upload”) and names the next free number.
 - The menu bar is removed for now: the buttons already hold every command. Its keyboard shortcuts stay (Ctrl+N,
   Ctrl+S, F5, Ctrl+F, Ctrl+1…4, F1, Ctrl+Q).
 - The app icon is gray instead of blue.
