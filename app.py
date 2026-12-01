@@ -35,12 +35,13 @@ from ogui.appstore import AppStoreMixin
 from ogui.updates import UpdatesMixin
 from ogui.logview import LogViewMixin
 from ogui.history import HistoryMixin
+from ogui.menu import MenuMixin
 
 
 # ---------------------------------------------------------------- the app
 class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMixin,
           DistributeMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
-          HistoryMixin):
+          HistoryMixin, MenuMixin):
     def __init__(self, root):
         self.root = root
         self.cfg = load_cfg()
@@ -65,8 +66,13 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         root.geometry(f"{min(int(1150 * k), sw - 40)}x{min(int(880 * k), sh - 80)}+20+10")
         root.minsize(min(int(950 * k), sw - 40), min(int(640 * k), sh - 80))
         root.report_callback_exception = self._on_tk_error
+        try:  # title bar and taskbar; default= also gives it to every dialog window
+            root.iconbitmap(default=str(GUI_DIR / "assets" / "icon.ico"))
+        except tk.TclError:
+            pass
         threading.excepthook = self._on_thread_error
         self._build_ui()
+        self._build_menu()
         if config.CFG_LOAD_ERROR:
             self.logln(config.CFG_LOAD_ERROR, "err")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -205,6 +211,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
     def _build_projects(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text="Projects")
+        self.projects_tab = f
         left = ttk.Frame(f)
         left.pack(side="left", fill="both", expand=True, padx=6, pady=6)
         self.tree = ttk.Treeview(left, columns=("kind", "bundle", "path"), height=9, selectmode="browse")
@@ -390,6 +397,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
     def _build_asc(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text="App Store Connect")
+        self.asc_tab = f
         self.v_key_id = tk.StringVar(value=self.cfg["asc_key_id"])
         self.v_issuer = tk.StringVar(value=self.cfg["asc_issuer_id"])
         self.v_key_path = tk.StringVar(value=self.cfg["asc_key_path"])
@@ -469,6 +477,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
     def _build_settings(self, nb):
         f = ttk.Frame(nb)
         nb.add(f, text="Settings")
+        self.settings_tab = f
         self.v_distro = tk.StringVar(value=self.cfg["distro"])
         self.v_user = tk.StringVar(value=self.cfg["user"])
         self.v_repo = tk.StringVar(value=self.cfg["repo"])
@@ -599,6 +608,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.busy = busy
         for b in self.action_buttons:
             b.configure(state="disabled" if busy else "normal")
+        self._menu_busy(busy)
         self.cancel_btn.configure(state="normal" if busy else "disabled")
         self.task_label.configure(text=title if busy else "Ready")
         if busy:

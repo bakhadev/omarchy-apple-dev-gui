@@ -12,6 +12,11 @@ each version is a git tag `vX.Y.Z`.
   and duration, the end of a task's log on click, the whole log on double-click. Replaces opening the folder.
 - **Log search and filter**: **Find…** / Ctrl+F highlights every match (Enter / Shift+Enter / F3 to move, Esc to
   close); **Errors only** hides everything but errors and their task headers.
+- **Menu bar**: File, Project, Tools, View and Help hold every command of the window, with shortcuts — Ctrl+N new
+  project, Ctrl+S save project settings, F5 refresh status, Ctrl+F find, Ctrl+1…4 tabs, F1 guide, Ctrl+Q exit (also
+  on a Russian keyboard layout). Task actions are disabled while a task runs, as the buttons are. Help → About.
+- **App icon**: an iPhone with a terminal prompt (`>_`) on blue, in the exe, the title bar and the taskbar; a simpler
+  `>_` at 16 and 24 px. `assets/icon.ico`, drawn by `tools/make_icon.py`.
 - `launcher.py` bundles `urllib.request` (for the version check); with an older exe the check is just unavailable.
 
 ## 0.1.5 — 2026-12-01

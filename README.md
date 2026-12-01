@@ -74,6 +74,10 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 ## Guide: what each button does
 
+The **menu bar** (File, Project, Tools, View, Help) has every command below in one place. Shortcuts: **Ctrl+N** new
+project, **Ctrl+S** save project settings, **F5** refresh status, **Ctrl+F** find in the log, **Ctrl+1…4** switch
+tabs, **F1** this guide, **Ctrl+Q** exit.
+
 ### Status panel
 One line “Tools”: ✓ all good, ⚠ a problem (details open by themselves). **Details ▾** shows every check:
 green is fine, yellow is a note, red needs fixing.
@@ -182,10 +186,12 @@ powershell -ExecutionPolicy Bypass -File build.ps1   # needs Python 3.11+ for Wi
 `app.py` sits next to the exe, it and the `ogui/` folder beside it are used instead — so you can edit or `git pull`
 the interface and just restart, without rebuilding.
 
+The icon is `assets/icon.ico`; `tools/make_icon.py` draws it (needs Pillow, only for that script).
+
 Code layout: `app.py` is the entry point (window, tabs, plumbing); `ogui/` holds the rest — `config.py` (constants,
 settings file), `helpers.py`, `icons.py` (PNG alpha removal), `scripts.py` (bash/Python run inside WSL), and one
 module per area: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_project.py`, `distribute.py`,
-`appstore.py`. Each area is a mixin class that `App` inherits.
+`appstore.py`, `updates.py`, `history.py`, `logview.py`, `menu.py`. Each area is a mixin class that `App` inherits.
 
 Tests: `python -m pip install pytest`, then `python -m pytest` from the repository root (`tests/`), before a
 release build. They cover the logic that needs no window or WSL; 11 of them need a Linux bash and are skipped on Windows:

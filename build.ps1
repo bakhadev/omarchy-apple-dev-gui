@@ -15,7 +15,9 @@ if ($SkipTests) {
     .\.venv\Scripts\python -m pytest -q
     if ($LASTEXITCODE -ne 0) { throw "Tests failed: nothing was built. Fix them, or build anyway with -SkipTests." }
 }
+# Paths are absolute: PyInstaller resolves relative ones against --specpath (build\).
 .\.venv\Scripts\pyinstaller --noconfirm --onefile --windowed --name OmarchyAppleDevGUI `
+    --icon "$PSScriptRoot\assets\icon.ico" --add-data "$PSScriptRoot\assets\icon.ico;assets" `
     --distpath . --workpath build --specpath build launcher.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 $hash = (Get-FileHash .\OmarchyAppleDevGUI.exe -Algorithm SHA256).Hash.ToLower()
