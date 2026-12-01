@@ -150,9 +150,16 @@ download the `.p8` and press **Choose .p8…** — it is copied to `~/.appstorec
 
 ### Settings tab
 WSL distro, user, omarchy-apple-dev folder (**Browse…** if you moved it) and projects folder.
-**Check for new versions of this app once a day** (on by default): when GitHub has a newer release, a link
-“⬆ Version X is out” appears in the Status panel. The request is anonymous (only the app's name and version).
-**Check now** asks at once.
+**Check for new versions of this app once a day** (on by default). The request is anonymous (only the app's name and
+version); **Check now** asks at once.
+
+### Bottom bar and updates
+The bottom of the window shows the app's version. When GitHub has a newer release, “Version X is available — what's
+new” (the release page) and **⬆ Update to X** appear there. **Update**:
+- next to a git checkout of this repository: `git pull`, then restart;
+- a plain exe: downloads the new `OmarchyAppleDevGUI.exe` from the release, checks its SHA-256 against the release's
+  `.sha256` file (nothing is replaced on a mismatch), swaps the exe (the previous one is kept as `.exe.old` until
+  the next start) and restarts.
 
 ## Where things are
 

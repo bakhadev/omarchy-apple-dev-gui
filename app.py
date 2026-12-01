@@ -159,9 +159,9 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                  action=True, side="left", padx=(0, 6))
         self.btn(bar, "Maintenance…", lambda: self.nb.select(self.service_tab),
                  "Update, repair, Flutter setup, version history", side="left", padx=(0, 6))
-        # shown by UpdatesMixin when GitHub has a newer release
-        self.update_label = ttk.Label(bar, style="Link.TLabel", cursor="hand2")
-        Tooltip(self.update_label, "A newer version of this app is on GitHub: click to open the release page")
+
+        # Bottom bar: the app's version and, when GitHub has a newer one, “Update” (UpdatesMixin)
+        self._build_footer(self.root).pack(side="bottom", fill="x", padx=10, pady=(0, 6))
 
         # Tabs and log share a draggable split: drag the divider to give the log more room.
         pw = self.pw = ttk.PanedWindow(self.root, orient="vertical")

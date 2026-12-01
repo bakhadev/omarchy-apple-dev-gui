@@ -8,6 +8,9 @@ each version is a git tag `vX.Y.Z`.
 - The menu bar is removed for now: the buttons already hold every command. Its keyboard shortcuts stay (Ctrl+N,
   Ctrl+S, F5, Ctrl+F, Ctrl+1…4, F1, Ctrl+Q).
 - The app icon is gray instead of blue.
+- **Bottom bar with the version and an Update button.** When GitHub has a newer release, “Version X is available —
+  what's new” and **⬆ Update to X** appear at the bottom of the window (instead of a link in the Status panel).
+  Update pulls a git checkout, or downloads the release's exe, checks its SHA-256, swaps it and restarts.
 
 ## 0.1.6 — 2026-12-01
 

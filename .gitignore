@@ -3,3 +3,5 @@ build/
 __pycache__/
 *.exe
 *.sha256
+*.exe.old
+*.exe.new
