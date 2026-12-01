@@ -10,14 +10,14 @@ from tkinter.scrolledtext import ScrolledText
 
 from ogui.config import APP_TITLE, GUI_DIR
 from ogui.helpers import run_quiet, shpath
+from ogui.jobs import heavy
 from ogui.scripts import SUDO_SHIM
 
 
 class MaintenanceMixin:
     # ------------------------------------------------------------ update / repair
+    @heavy
     def update_all(self):
-        if not self.guard(heavy=True):
-            return
         behind = self.status.get("behind") or "?"
         news = "no new commits: only the tools are checked" if behind == "0" else f"new commits: {behind}"
         if not messagebox.askyesno(APP_TITLE, (
@@ -30,11 +30,13 @@ class MaintenanceMixin:
                 "5. Your usbmuxd-wsl (needed for an iPhone over USB) is kept.\n\n"
                 "You may close the app: the update keeps running in WSL.\n\nStart?"), icon="warning"):
             return
-        if (GUI_DIR / ".git").exists() and run_quiet(["git", "-C", str(GUI_DIR), "remote"])[1].strip():
-            rc, out = run_quiet(["git", "-C", str(GUI_DIR), "pull", "--ff-only"], timeout=120)
-            self.logln("Interface (git pull): " + (out.strip() or "ok"), None if rc == 0 else "err")
-            if rc == 0 and "Already up to date" not in out and "Уже актуально" not in out:
-                self.logln("Interface updated: restart the app to apply it.", "ok")
+        def pull_gui():
+            if (GUI_DIR / ".git").exists() and run_quiet(["git", "-C", str(GUI_DIR), "remote"])[1].strip():
+                rc, out = run_quiet(["git", "-C", str(GUI_DIR), "pull", "--ff-only"], timeout=120)
+                self.logln("Interface (git pull): " + (out.strip() or "ok"), None if rc == 0 else "err")
+                if rc == 0 and "Already up to date" not in out and "Уже актуально" not in out:
+                    self.logln("Interface updated: restart the app to apply it.", "ok")
+        threading.Thread(target=pull_gui, daemon=True).start()
         script = SUDO_SHIM + r'''
 cd "$REPO" || { echo "FAIL: no repository at $REPO"; exit 1; }
 git -c http.version=HTTP/1.1 fetch || exit 1
@@ -52,18 +54,16 @@ echo "== install-toolchain.sh (safe to rerun: finished steps are skipped)"
         self.run_job("Update omarchy-apple-dev", script, on_done=lambda rc, l: self.refresh_status(),
                      retries=10, watchdog=True)
 
+    @heavy
     def repair(self):
-        if not self.guard(heavy=True):
-            return
         if not messagebox.askyesno(APP_TITLE, "Run install-toolchain.sh --repair?\n\nRe-registers the iOS SDK "
                                               "and reapplies the Swift patches. A few minutes; builds are unavailable meanwhile."):
             return
         self.run_job("install-toolchain.sh --repair", SUDO_SHIM + 'cd "$REPO" && ./install-toolchain.sh --repair </dev/null',
                      on_done=lambda rc, l: self.refresh_status())
 
+    @heavy
     def flutter_setup(self):
-        if not self.guard(heavy=True):
-            return
         if not self.status.get("flutter"):
             messagebox.showerror(APP_TITLE, "No ~/flutter in WSL. Clone Flutter: git clone -b <version> "
                                             "https://github.com/flutter/flutter.git ~/flutter")

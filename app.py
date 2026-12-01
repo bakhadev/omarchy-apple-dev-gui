@@ -10,18 +10,22 @@ from pathlib import Path
 # ogui package next to it is imported (and not an older copy bundled in the exe).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ctypes
 import os
 import queue
 import subprocess
+import threading
+import traceback
 import webbrowser
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
+from ogui import config
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
 from ogui.helpers import Tooltip, run_quiet, shpath, win_to_linux
-from ogui.scripts import BG_SCRIPT, JOBS_DIR, PRELUDE
+from ogui.scripts import JOBS_DIR, PRELUDE
 from ogui.jobs import JobsMixin
 from ogui.status import StatusMixin
 from ogui.maintenance import MaintenanceMixin
@@ -38,7 +42,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.root = root
         self.cfg = load_cfg()
         self.q = queue.Queue()
-        self.job = None          # running Popen for the current WSL task
+        self.job = None          # the current WSL job (dict, see JobsMixin.run_job)
         self.job_pgid = None
         self.busy = False
         self.home = None
@@ -52,9 +56,16 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.build_id = desc.strip() if rc == 0 else ""
         root.title(f"{APP_TITLE} {APP_VERSION}" + (f"  ({self.build_id})" if self.build_id and
                                                     self.build_id != f"v{APP_VERSION}" else ""))
-        root.geometry("1150x880")
-        root.minsize(950, 640)
+        # Sizes are in 96-DPI pixels: scale them to the screen (see enable_dpi_awareness) and keep the window on it.
+        k = max(1.0, root.winfo_fpixels("1i") / 96)
+        sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
+        root.geometry(f"{min(int(1150 * k), sw - 40)}x{min(int(880 * k), sh - 80)}+20+10")
+        root.minsize(min(int(950 * k), sw - 40), min(int(640 * k), sh - 80))
+        root.report_callback_exception = self._on_tk_error
+        threading.excepthook = self._on_thread_error
         self._build_ui()
+        if config.CFG_LOAD_ERROR:
+            self.logln(config.CFG_LOAD_ERROR, "err")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(100, self._pump)
         self.start_keepalive()
@@ -467,6 +478,25 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
             f"Interface: {GUI_DIR}\\app.py — changes apply on restart, no exe rebuild needed.")).grid(
             row=5, column=0, columnspan=3, sticky="w", padx=8)
 
+    # ------------------------------------------------------------ errors
+    def _on_tk_error(self, exc, val, tb):
+        """An exception in a button handler or a posted call: the exe has no console, so without this it would
+        vanish and the button would just seem to do nothing."""
+        text = "".join(traceback.format_exception(exc, val, tb)).rstrip()
+        self.logln(text, "err")
+        try:
+            messagebox.showerror(APP_TITLE, f"Unexpected error: {val}\n\nThe details are in the log "
+                                            "(“Save…” to send them).")
+        except tk.TclError:
+            pass
+
+    def _on_thread_error(self, args):
+        if args.exc_type is SystemExit:
+            return
+        self.logln(f"Error in a background thread ({args.thread.name if args.thread else '?'}):\n" +
+                   "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)).rstrip(),
+                   "err")
+
     # ------------------------------------------------------------ plumbing
     def post(self, kind, *a):
         self.q.put((kind, a))
@@ -482,7 +512,14 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                     self.log.insert("end", a[0] + "\n", a[1] if a[1] else ())
                     self.log.see("end")
                 elif kind == "call":
-                    a[0](*a[1:])
+                    try:
+                        a[0](*a[1:])
+                    except tk.TclError:
+                        if not self.root.winfo_exists():
+                            raise
+                        self._on_tk_error(*sys.exc_info())
+                    except Exception:  # one failing call must not stop the pump (and with it the log)
+                        self._on_tk_error(*sys.exc_info())
         except queue.Empty:
             pass
         except tk.TclError:
@@ -550,21 +587,11 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         else:
             self.progress.stop()
 
-    def guard(self, heavy=False):
-        """heavy: also refuse while install-toolchain/setup.sh run in WSL (they replace the toolchain)."""
+    def guard(self):
+        """Refuse while a task runs. Actions that also must not overlap toolchain updates in WSL are @heavy."""
         if self.busy:
             messagebox.showinfo(APP_TITLE, "Wait for the current task to finish, or stop it.")
             return False
-        if heavy:
-            rc, out = self.wsl_quiet(BG_SCRIPT, timeout=30)
-            bg = [l.split("=", 1)[1] for l in out.splitlines() if l.startswith("bg=")]
-            if bg:
-                self._set("bg", "; ".join(bg), None)
-                messagebox.showwarning(APP_TITLE, (
-                    "Running in WSL now: " + "; ".join(bg) + ".\n\nIt changes the build tools, so builds "
-                    "and maintenance are blocked until it finishes. Logs are in the WSL home folder "
-                    "(install-toolchain.log, flutter-setup.log)."))
-                return False
         return True
 
     # ------------------------------------------------------------ settings
@@ -604,7 +631,20 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
             self.refresh_projects()
 
 
+def enable_dpi_awareness():
+    """Without it Windows draws the window at 96 DPI and stretches the bitmap: blurry at 125–150 % scaling.
+    Must run before the first window exists; Tk then scales its fonts to the real DPI."""
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system DPI aware (Windows 8.1+)
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except (AttributeError, OSError):
+            pass
+
+
 def main():
+    enable_dpi_awareness()
     root = tk.Tk()
     App(root)
     root.mainloop()

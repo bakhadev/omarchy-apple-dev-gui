@@ -145,8 +145,9 @@ printf '%s' {q(data)} > "$notes"
         except OSError as e:
             messagebox.showerror(APP_TITLE, f"Could not copy into WSL: {e}")
             return
-        self.wsl_quiet('chmod 700 "$HOME/.appstoreconnect" "$HOME/.appstoreconnect/private_keys"; '
-                       f'chmod 600 {shpath(rel)}', timeout=30)
+        threading.Thread(target=self.wsl_quiet, daemon=True, args=(
+            'chmod 700 "$HOME/.appstoreconnect" "$HOME/.appstoreconnect/private_keys"; '
+            f'chmod 600 {shpath(rel)}',), kwargs={"timeout": 30}).start()
         self.v_key_path.set(rel)
         self.save_asc()
         self.logln(f"Key copied into WSL: {rel}", "ok")

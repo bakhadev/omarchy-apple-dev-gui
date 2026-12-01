@@ -10,6 +10,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from ogui.config import APP_TITLE, save_cfg
 from ogui.helpers import Tooltip, shpath, win_to_linux
+from ogui.jobs import heavy
 
 
 class DistributeMixin:
@@ -20,7 +21,8 @@ class DistributeMixin:
                 f"ASC_KEY_PATH={shpath(self.v_key_path.get().strip())}\n")
 
     def _project_prep(self):
-        if not self.guard(heavy=True):
+        """Selected project, saved; the callers are @heavy, which checked WSL background tasks."""
+        if not self.guard():
             return None
         p = self.current()
         if not p or not self.save_project_form(quiet=True):
@@ -33,6 +35,7 @@ class DistributeMixin:
         messagebox.showerror(APP_TITLE, "Flutter for iOS is not set up: it needs ~/flutter in WSL and “Set up Flutter”.")
         return False
 
+    @heavy
     def run_on_device(self):
         p = self._project_prep()
         if not p:
@@ -108,6 +111,7 @@ echo "Reports: $n. Files: $out"
 '''
         self._with_iphone(f"{p['name']} crash reports", script)
 
+    @heavy
     def build_check(self):
         p = self._project_prep()
         if not p:
@@ -152,6 +156,7 @@ echo "Reports: $n. Files: $out"
             return s + f'{self._flutter_build(p, store=True)} && "$REPO/flutter/ship.sh" --upload {shlex.quote(p["path"])}'
         return s + f'cd {shlex.quote(p["path"])} && "$REPO/ship.sh" --upload'
 
+    @heavy
     def upload(self):
         """Distribute: TestFlight (Xcode: Distribute App → App Store Connect)."""
         p = self._project_prep()
@@ -171,6 +176,7 @@ echo "Reports: $n. Files: $out"
                 self.refresh_builds()
         self.run_job(f"Distribute {p['name']}: TestFlight", self._upload_script(p), on_done=done)
 
+    @heavy
     def distribute_appstore(self):
         """Distribute: App Store — upload, wait for Apple's processing, then version + build + What's New."""
         p = self._project_prep()
@@ -250,6 +256,7 @@ printf '%s' {q(data)} > "$notes"
         ttk.Button(bf, text="Cancel", command=win.destroy).pack(side="right", padx=6)
         win.grab_set()
 
+    @heavy
     def export_dialog(self):
         """Export .ipa (Xcode: Distribute App → Custom → Export): App Store Connect or Development signing."""
         p = self._project_prep()
