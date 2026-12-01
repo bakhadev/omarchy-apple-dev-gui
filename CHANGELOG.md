@@ -17,6 +17,11 @@ each version is a git tag `vX.Y.Z`.
 - Settings are written atomically (temporary file, then swapped in): an interrupted write can no longer leave
   a half-written config. An unreadable config is kept as `config.json.bak` and the log says so, instead of the
   settings (App Store Connect key, build options) being silently reset.
+- Status, “Swift patches”: reads the xcspec values themselves instead of counting `*.orig` files. A `swift-bin`
+  reinstall puts the stock xcspecs back but leaves the `.orig` copies, so the row said “in place” while the patches
+  were gone (and localized `.strings` would not build). It now says how many of the three are in place.
+- “Repair” also sets those xcspec values as root: `install-toolchain.sh` only warns about them when the toolchain is
+  root-owned (AUR `swift-bin` in `/usr/lib/swift`), so neither Repair nor Update could restore them before.
 
 ## 0.1.4 — 2026-11-29
 

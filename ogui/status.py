@@ -78,8 +78,16 @@ class StatusMixin:
         self._set("xtool", st.get("xtool") or "not found", bool(st.get("xtool")))
         self._set("sdk", "installed" if st.get("sdk") else "missing: run install-toolchain", bool(st.get("sdk")))
         self._set("usbmuxd", st.get("usbmuxd") or "stock (USB installs may fail)", bool(st.get("usbmuxd")) or None)
-        n = int(st.get("patches") or 0)
-        self._set("patches", f"in place ({n})" if n else "missing: press “Repair”", n > 0)
+        try:
+            done, total = (int(x) for x in st.get("patches", "").split())
+        except ValueError:
+            done = total = 0
+        if not total:
+            self._set("patches", "xcspecs not found (Swift Build)", None)
+        elif done == total:
+            self._set("patches", f"in place ({done})", True)
+        else:
+            self._set("patches", f"{done} of {total} in place: press “Repair”", False)
         auth = st.get("auth", "")
         self._set("auth", auth or "not signed in (xtool auth)", auth.startswith("Logged in"))
         behind = st.get("behind", "")

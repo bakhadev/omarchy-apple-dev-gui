@@ -11,7 +11,7 @@ from tkinter.scrolledtext import ScrolledText
 from ogui.config import APP_TITLE, GUI_DIR
 from ogui.helpers import run_quiet, shpath
 from ogui.jobs import heavy
-from ogui.scripts import SUDO_SHIM
+from ogui.scripts import SUDO_SHIM, XCSPEC_PY
 
 
 class MaintenanceMixin:
@@ -26,7 +26,7 @@ class MaintenanceMixin:
                 "2. install-toolchain.sh: downloads and installs a new Swift (~1 GB), xtool, ipsw if needed, "
                 "rebuilds the SDK. On a slow connection this can take hours.\n"
                 "3. While it runs, builds, Run on iPhone and App Store uploads are unavailable.\n"
-                "4. If Swift is upgraded, the patches are reapplied; if “Swift patches” turns red, press “Repair”.\n"
+                "4. If Swift is upgraded, its patches may be lost; if “Swift patches” turns red, press “Repair”.\n"
                 "5. Your usbmuxd-wsl (needed for an iPhone over USB) is kept.\n\n"
                 "You may close the app: the update keeps running in WSL.\n\nStart?"), icon="warning"):
             return
@@ -59,8 +59,12 @@ echo "== install-toolchain.sh (safe to rerun: finished steps are skipped)"
         if not messagebox.askyesno(APP_TITLE, "Run install-toolchain.sh --repair?\n\nRe-registers the iOS SDK "
                                               "and reapplies the Swift patches. A few minutes; builds are unavailable meanwhile."):
             return
-        self.run_job("install-toolchain.sh --repair", SUDO_SHIM + 'cd "$REPO" && ./install-toolchain.sh --repair </dev/null',
-                     on_done=lambda rc, l: self.refresh_status())
+        # install-toolchain.sh only warns about the xcspecs of a root-owned toolchain (AUR swift-bin): set them as root
+        # here (passwordless sudo is a requirement, see README).
+        script = (SUDO_SHIM + 'cd "$REPO" && ./install-toolchain.sh --repair </dev/null || exit 1\n'
+                  'echo "== Swift xcspec patches (as root)"\n'
+                  "sudo -n python3 - apply <<'XCSPEC'\n" + XCSPEC_PY + "\nXCSPEC\n")
+        self.run_job("install-toolchain.sh --repair", script, on_done=lambda rc, l: self.refresh_status())
 
     @heavy
     def flutter_setup(self):

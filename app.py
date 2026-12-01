@@ -101,7 +101,8 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                  ("xtool", "xtool", "xtool, the Xcode replacement: build, sign, install"),
                  ("sdk", "iOS SDK", "iOS SDK from Xcode, registered with Swift"),
                  ("usbmuxd", "usbmuxd-wsl", "Patched usbmuxd: without it, installing on an iPhone over usbipd fails with muxError"),
-                 ("patches", "Swift patches", "xcspec encoding fixes. A swift-bin upgrade removes them: use Repair"),
+                 ("patches", "Swift patches", "CopyStrings encoding defaults in Swift Build's xcspecs (needed for localized .strings). "
+                                    "A swift-bin reinstall removes them: use Repair"),
                  ("auth", "Apple sign-in", "xtool auth: Apple Developer sign-in (needed to install on a phone)"),
                  ("repo", "omarchy-apple-dev", "Version of the scripts repository and how many commits came out since"),
                  ("iphone", "iPhone", "Whether WSL sees the phone"),
