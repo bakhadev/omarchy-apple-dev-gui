@@ -11,7 +11,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import ctypes
-import os
 import queue
 import subprocess
 import threading
@@ -25,7 +24,7 @@ from tkinter.scrolledtext import ScrolledText
 from ogui import config
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
 from ogui.helpers import Tooltip, run_quiet, shpath, win_to_linux
-from ogui.scripts import JOBS_DIR, PRELUDE
+from ogui.scripts import PRELUDE
 from ogui.jobs import JobsMixin
 from ogui.status import StatusMixin
 from ogui.maintenance import MaintenanceMixin
@@ -33,11 +32,15 @@ from ogui.projects import ProjectsMixin
 from ogui.new_project import NewProjectMixin
 from ogui.distribute import DistributeMixin
 from ogui.appstore import AppStoreMixin
+from ogui.updates import UpdatesMixin
+from ogui.logview import LogViewMixin
+from ogui.history import HistoryMixin
 
 
 # ---------------------------------------------------------------- the app
 class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMixin,
-          DistributeMixin, AppStoreMixin):
+          DistributeMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
+          HistoryMixin):
     def __init__(self, root):
         self.root = root
         self.cfg = load_cfg()
@@ -70,6 +73,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         root.after(100, self._pump)
         self.start_keepalive()
         self.refresh_status()
+        root.after(4000, self.check_updates)
 
     # ------------------------------------------------------------ UI
     def btn(self, parent, text, cmd, tip, action=False, **pack):
@@ -91,6 +95,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         st.configure("Bad.TLabel", foreground="#cf222e")
         st.configure("Warn.TLabel", foreground="#9a6700")
         st.configure("Hint.TLabel", foreground="#666666")
+        st.configure("Link.TLabel", foreground="#0550ae")
         self.action_buttons = []
 
         top = ttk.LabelFrame(self.root, text="Status")
@@ -148,6 +153,9 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                  action=True, side="left", padx=(0, 6))
         self.btn(bar, "Maintenance…", lambda: self.nb.select(self.service_tab),
                  "Update, repair, Flutter setup, version history", side="left", padx=(0, 6))
+        # shown by UpdatesMixin when GitHub has a newer release
+        self.update_label = ttk.Label(bar, style="Link.TLabel", cursor="hand2")
+        Tooltip(self.update_label, "A newer version of this app is on GitHub: click to open the release page")
 
         # Tabs and log share a draggable split: drag the divider to give the log more room.
         pw = self.pw = ttk.PanedWindow(self.root, orient="vertical")
@@ -168,17 +176,19 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.cancel_btn = ttk.Button(lbar, text="Stop", command=self.cancel_job, state="disabled")
         self.cancel_btn.pack(side="right")
         Tooltip(self.cancel_btn, "Stop the current task (all of its processes in WSL)")
-        ttk.Button(lbar, text="Clear", command=lambda: self.log.delete("1.0", "end")).pack(side="right", padx=6)
+        ttk.Button(lbar, text="Clear", command=self.clear_log).pack(side="right", padx=6)
         b = ttk.Button(lbar, text="Save…", command=self.save_log)
         b.pack(side="right")
         Tooltip(b, "Save the log to a text file (for example to send it to someone)")
+        b = ttk.Button(lbar, text="History…", command=self.show_task_history)
+        b.pack(side="right", padx=(0, 6))
+        Tooltip(b, "Earlier tasks with their result, duration and full log")
         self.progress = ttk.Progressbar(lbar, mode="indeterminate", length=160)
         self.progress.pack(side="right", padx=6)
+        self._build_log_tools(lbar, logf)
         self.log = ScrolledText(logf, height=8, font=("Consolas", 9), wrap="word")
         self.log.pack(fill="both", expand=True, padx=6, pady=6)
-        self.log.tag_config("cmd", foreground="#0550ae")
-        self.log.tag_config("err", foreground="#cf222e")
-        self.log.tag_config("ok", foreground="#1a7f37")
+        self._config_log_tags()
         self.root.after(300, self._fit_split)
 
     def _fit_split(self):
@@ -446,8 +456,8 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         ttk.Separator(f).grid(row=len(rows), column=0, columnspan=2, sticky="we", padx=8, pady=6)
         h = ttk.Frame(f)
         h.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
-        self.btn(h, "Task logs", lambda: self.home and os.startfile(str(self.unc("~/" + JOBS_DIR))),
-                 "Folder with the logs of all tasks (last 40)", side="left", padx=(0, 6))
+        self.btn(h, "Task history", self.show_task_history,
+                 "The last 40 tasks: result, duration and log", side="left", padx=(0, 6))
         self.btn(h, "omarchy-apple-dev history", lambda: self.show_git_history(self.cfg["repo"], "omarchy-apple-dev"),
                  "Recent commits of the omarchy-apple-dev repository", side="left", padx=(0, 6))
         self.btn(h, "App history", lambda: self.show_git_history(str(GUI_DIR), APP_TITLE, local=True),
@@ -473,6 +483,15 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                          "Pick a folder inside WSL (\\\\wsl.localhost\\…)").grid(row=i, column=2, sticky="w")
         self.btn(f, "Save", self.save_settings, "Apply and check again").grid(
             row=4, column=1, sticky="w", padx=8, pady=6)
+        uf = ttk.Frame(f)
+        uf.grid(row=6, column=0, columnspan=3, sticky="w", padx=8, pady=(10, 0))
+        self.v_update_check = tk.BooleanVar(value=self.cfg.get("update_check", True))
+        cb = ttk.Checkbutton(uf, text="Check for new versions of this app once a day", variable=self.v_update_check,
+                             command=lambda: (self.cfg.update(update_check=self.v_update_check.get()), save_cfg(self.cfg)))
+        cb.pack(side="left")
+        Tooltip(cb, "Asks GitHub for the latest release (anonymously: only the app's name and version are sent)")
+        self.btn(uf, "Check now", lambda: self.check_updates(force=True), "Ask GitHub for the latest release now",
+                 side="left", padx=(10, 0))
         ttk.Label(f, style="Hint.TLabel", text=(
             "Folders are paths inside WSL (~/omarchy-apple-dev, /home/user/…). If omarchy-apple-dev moved, "
             "set the new folder and press “Save”.\n"
@@ -510,8 +529,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
             while True:
                 kind, a = self.q.get_nowait()
                 if kind == "log":
-                    self.log.insert("end", a[0] + "\n", a[1] if a[1] else ())
-                    self.log.see("end")
+                    self.log_insert(a[0], a[1])
                 elif kind == "call":
                     try:
                         a[0](*a[1:])

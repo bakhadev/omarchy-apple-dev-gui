@@ -9,6 +9,7 @@ from pathlib import Path
 
 # Modules app.py uses: imported here so PyInstaller bundles them.
 import ctypes, json, plistlib, queue, re, shlex, shutil, struct, subprocess, threading, time, webbrowser, zlib  # noqa
+import urllib.request  # noqa
 import tkinter, tkinter.ttk, tkinter.filedialog, tkinter.messagebox, tkinter.simpledialog, tkinter.scrolledtext  # noqa
 
 

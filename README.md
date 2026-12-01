@@ -135,10 +135,21 @@ download the `.p8` and press **Choose .p8…** — it is copied to `~/.appstorec
   Shows what will happen first; can take hours on a slow connection. A patched `usbmuxd-wsl` package is kept.
 - **Repair (--repair)** — restore the SDK registration and Swift patches (e.g. after a `swift-bin` upgrade).
 - **Set up Flutter…** — build the Dart iOS compiler for the installed Flutter (`flutter/setup.sh`, ~7 GB).
-- **Task logs**, **omarchy-apple-dev history**, **App history**, **Project page**.
+- **Task history** — the last 40 tasks with result and duration; click one for the end of its log, double-click
+  (or **Open log**) for all of it. Also **History…** above the log.
+- **omarchy-apple-dev history**, **App history**, **Project page**.
+
+### Log
+- **Find…** or **Ctrl+F** — search the log: every match is highlighted; Enter / Shift+Enter (or F3) go to the
+  next / previous, Esc closes.
+- **Errors only** — hide everything except error lines and the task headers they belong to.
+- **Save…** writes the log to a file, **Clear** empties it, **Stop** stops the running task.
 
 ### Settings tab
 WSL distro, user, omarchy-apple-dev folder (**Browse…** if you moved it) and projects folder.
+**Check for new versions of this app once a day** (on by default): when GitHub has a newer release, a link
+“⬆ Version X is out” appears in the Status panel. The request is anonymous (only the app's name and version).
+**Check now** asks at once.
 
 ## Where things are
 

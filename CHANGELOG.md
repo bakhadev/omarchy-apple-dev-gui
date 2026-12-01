@@ -3,6 +3,17 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **New version check**: once a day (Settings, on by default) the app asks GitHub for the latest release and shows
+  “⬆ Version X is out” in the Status panel, linking to the release page. Anonymous; offline is silent. **Check now**
+  in Settings.
+- **Task history** window (Maintenance → Task history, or **History…** above the log): the last 40 tasks with result
+  and duration, the end of a task's log on click, the whole log on double-click. Replaces opening the folder.
+- **Log search and filter**: **Find…** / Ctrl+F highlights every match (Enter / Shift+Enter / F3 to move, Esc to
+  close); **Errors only** hides everything but errors and their task headers.
+- `launcher.py` bundles `urllib.request` (for the version check); with an older exe the check is just unavailable.
+
 ## 0.1.5 — 2026-12-01
 
 - Errors no longer vanish: an exception in a button handler or a background thread goes to the log with its
