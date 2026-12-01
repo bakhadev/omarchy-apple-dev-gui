@@ -10,6 +10,7 @@ from tkinter import messagebox
 
 from ogui.config import ANSI, APP_TITLE, NOWIN
 from ogui.helpers import dec, windows_notify
+from ogui.progress import job_start, parse_line
 from ogui.scripts import BG_SCRIPT, JOBS_DIR, JOBS_SCAN, JOB_RUNNER
 
 
@@ -75,6 +76,7 @@ class JobsMixin:
     def _attach_job(self, job, from_start=False):
         self.job = job
         self.set_busy(True, job["title"])
+        self.progress_begin(job_start(job["dir"].name))  # the real start, also for a job reattached after a restart
         self.logln(f"━━ {job['title']}" + ("" if from_start else " (still running in WSL)"), "cmd")
         threading.Thread(target=self._tail_job, args=(job,), daemon=True).start()
 
@@ -136,6 +138,9 @@ class JobsMixin:
             job["lines"].append(text)
         tag = "err" if re.search(r"\b(FAIL|error|Error|ERROR|fatal)\b", text) else None
         self.logln(text, tag)
+        info = parse_line(text)
+        if info and self.job is job:
+            self.post("call", self.progress_line, info)
 
     def _job_done(self, job, rc):
         job["done"] = True

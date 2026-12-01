@@ -35,12 +35,13 @@ from ogui.updates import UpdatesMixin
 from ogui.logview import LogViewMixin
 from ogui.history import HistoryMixin
 from ogui.shortcuts import ShortcutsMixin
+from ogui.progress import ProgressMixin
 
 
 # ---------------------------------------------------------------- the app
 class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMixin,
           DistributeMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
-          HistoryMixin, ShortcutsMixin):
+          HistoryMixin, ShortcutsMixin, ProgressMixin):
     def __init__(self, root):
         self.root = root
         self.cfg = load_cfg()
@@ -185,8 +186,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         b = ttk.Button(lbar, text="History…", command=self.show_task_history)
         b.pack(side="right", padx=(0, 6))
         Tooltip(b, "Earlier tasks with their result, duration and full log")
-        self.progress = ttk.Progressbar(lbar, mode="indeterminate", length=160)
-        self.progress.pack(side="right", padx=6)
+        self._build_progress(lbar, after=b)
         self._build_log_tools(lbar, logf)
         self.log = LogText(logf, height=8, font=("Consolas", 9), wrap="word")
         self.log.pack(fill="both", expand=True, padx=6, pady=6)
@@ -607,9 +607,9 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.cancel_btn.configure(state="normal" if busy else "disabled")
         self.task_label.configure(text=title if busy else "Ready")
         if busy:
-            self.progress.start(12)
+            self.progress_begin()
         else:
-            self.progress.stop()
+            self.progress_end()
 
     def guard(self):
         """Refuse while a task runs. Actions that also must not overlap toolchain updates in WSL are @heavy."""
