@@ -35,13 +35,13 @@ from ogui.appstore import AppStoreMixin
 from ogui.updates import UpdatesMixin
 from ogui.logview import LogViewMixin
 from ogui.history import HistoryMixin
-from ogui.menu import MenuMixin
+from ogui.shortcuts import ShortcutsMixin
 
 
 # ---------------------------------------------------------------- the app
 class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMixin,
           DistributeMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
-          HistoryMixin, MenuMixin):
+          HistoryMixin, ShortcutsMixin):
     def __init__(self, root):
         self.root = root
         self.cfg = load_cfg()
@@ -72,7 +72,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
             pass
         threading.excepthook = self._on_thread_error
         self._build_ui()
-        self._build_menu()
+        self._bind_shortcuts()
         if config.CFG_LOAD_ERROR:
             self.logln(config.CFG_LOAD_ERROR, "err")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -608,7 +608,6 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.busy = busy
         for b in self.action_buttons:
             b.configure(state="disabled" if busy else "normal")
-        self._menu_busy(busy)
         self.cancel_btn.configure(state="normal" if busy else "disabled")
         self.task_label.configure(text=title if busy else "Ready")
         if busy:

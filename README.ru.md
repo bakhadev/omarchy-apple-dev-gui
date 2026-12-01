@@ -78,9 +78,8 @@
 
 ## Что делает каждая кнопка
 
-В **строке меню** (File, Project, Tools, View, Help) собраны все команды, описанные ниже. Горячие клавиши:
-**Ctrl+N** — новый проект, **Ctrl+S** — сохранить настройки проекта, **F5** — обновить статус, **Ctrl+F** — поиск в
-журнале, **Ctrl+1…4** — вкладки, **F1** — это руководство, **Ctrl+Q** — выход.
+Горячие клавиши: **Ctrl+N** — новый проект, **Ctrl+S** — сохранить настройки проекта, **F5** — обновить статус,
+**Ctrl+F** — поиск в журнале, **Ctrl+1…4** — вкладки, **F1** — это руководство, **Ctrl+Q** — выход.
 
 ### Панель состояния (Status)
 Строка «Tools»: ✓ всё в порядке, ⚠ есть проблема (подробности раскрываются сами). **Details ▾** — все проверки:
@@ -197,7 +196,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1   # нужен Python 3.11+ �
 Устройство кода: `app.py` — точка входа (окно, вкладки, общая обвязка); остальное в `ogui/` — `config.py` (константы,
 файл настроек), `helpers.py`, `icons.py` (удаление прозрачности PNG), `scripts.py` (bash/Python, выполняемые в WSL) и по
 модулю на область: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_project.py`, `distribute.py`,
-`appstore.py`, `updates.py`, `history.py`, `logview.py`, `menu.py`. Каждая область — mixin-класс, от которого наследуется `App`.
+`appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Каждая область — mixin-класс, от которого наследуется `App`.
 
 Тесты: `python -m pip install pytest`, затем `python -m pytest` в корне репозитория (`tests/`), перед сборкой
 релиза. Они покрывают логику, которой не нужны окно и WSL; 11 тестов нужен Linux-bash, на Windows они

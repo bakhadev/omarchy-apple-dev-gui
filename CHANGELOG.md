@@ -3,6 +3,11 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- The menu bar is removed for now: the buttons already hold every command. Its keyboard shortcuts stay (Ctrl+N,
+  Ctrl+S, F5, Ctrl+F, Ctrl+1…4, F1, Ctrl+Q).
+
 ## 0.1.6 — 2026-12-01
 
 - **New version check**: once a day (Settings, on by default) the app asks GitHub for the latest release and shows
