@@ -19,11 +19,10 @@ import webbrowser
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
 
 from ogui import config
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
-from ogui.helpers import Tooltip, run_quiet, shpath, win_to_linux
+from ogui.helpers import LogText, Tooltip, run_quiet, set_window_icon, shpath, win_to_linux
 from ogui.scripts import PRELUDE
 from ogui.jobs import JobsMixin
 from ogui.status import StatusMixin
@@ -35,13 +34,13 @@ from ogui.appstore import AppStoreMixin
 from ogui.updates import UpdatesMixin
 from ogui.logview import LogViewMixin
 from ogui.history import HistoryMixin
-from ogui.menu import MenuMixin
+from ogui.shortcuts import ShortcutsMixin
 
 
 # ---------------------------------------------------------------- the app
 class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMixin,
           DistributeMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
-          HistoryMixin, MenuMixin):
+          HistoryMixin, ShortcutsMixin):
     def __init__(self, root):
         self.root = root
         self.cfg = load_cfg()
@@ -66,13 +65,10 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         root.geometry(f"{min(int(1150 * k), sw - 40)}x{min(int(880 * k), sh - 80)}+20+10")
         root.minsize(min(int(950 * k), sw - 40), min(int(640 * k), sh - 80))
         root.report_callback_exception = self._on_tk_error
-        try:  # title bar and taskbar; default= also gives it to every dialog window
-            root.iconbitmap(default=str(GUI_DIR / "assets" / "icon.ico"))
-        except tk.TclError:
-            pass
+        set_window_icon(root, GUI_DIR / "assets" / "icon.ico")  # title bar, taskbar and every dialog
         threading.excepthook = self._on_thread_error
         self._build_ui()
-        self._build_menu()
+        self._bind_shortcuts()
         if config.CFG_LOAD_ERROR:
             self.logln(config.CFG_LOAD_ERROR, "err")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -159,9 +155,9 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                  action=True, side="left", padx=(0, 6))
         self.btn(bar, "Maintenance…", lambda: self.nb.select(self.service_tab),
                  "Update, repair, Flutter setup, version history", side="left", padx=(0, 6))
-        # shown by UpdatesMixin when GitHub has a newer release
-        self.update_label = ttk.Label(bar, style="Link.TLabel", cursor="hand2")
-        Tooltip(self.update_label, "A newer version of this app is on GitHub: click to open the release page")
+
+        # Bottom bar: the app's version and, when GitHub has a newer one, “Update” (UpdatesMixin)
+        self._build_footer(self.root).pack(side="bottom", fill="x", padx=10, pady=(0, 6))
 
         # Tabs and log share a draggable split: drag the divider to give the log more room.
         pw = self.pw = ttk.PanedWindow(self.root, orient="vertical")
@@ -192,7 +188,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.progress = ttk.Progressbar(lbar, mode="indeterminate", length=160)
         self.progress.pack(side="right", padx=6)
         self._build_log_tools(lbar, logf)
-        self.log = ScrolledText(logf, height=8, font=("Consolas", 9), wrap="word")
+        self.log = LogText(logf, height=8, font=("Consolas", 9), wrap="word")
         self.log.pack(fill="both", expand=True, padx=6, pady=6)
         self._config_log_tags()
         self.root.after(300, self._fit_split)
@@ -608,7 +604,6 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         self.busy = busy
         for b in self.action_buttons:
             b.configure(state="disabled" if busy else "normal")
-        self._menu_busy(busy)
         self.cancel_btn.configure(state="normal" if busy else "disabled")
         self.task_label.configure(text=title if busy else "Ready")
         if busy:

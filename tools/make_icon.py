@@ -1,7 +1,7 @@
 """Draws assets/icon.ico (the exe and window icon) and assets/icon.png (1024 px).
 Needs Pillow, only for this script: python -m pip install pillow; python tools/make_icon.py
-32-256 px: an iPhone outline with a terminal prompt (>_) on a blue gradient; 16 and 24 px: the prompt alone,
-since the phone outline turns to mush that small."""
+One design at every size: a bold terminal prompt (>_) on a gray gradient, so the title bar, the taskbar and
+the exe look the same (an iPhone outline around it turned to mush at 16-20 px)."""
 import io
 import struct
 from pathlib import Path
@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 N = 1024  # drawing size; every icon size is scaled down from it
-TOP, BOTTOM = (37, 99, 235), (79, 70, 229)
+TOP, BOTTOM = (107, 114, 128), (55, 65, 81)  # gray-500 -> gray-700
 OUT = Path(__file__).resolve().parent.parent / "assets"
 
 
@@ -33,16 +33,7 @@ def prompt(d, cx, cy, scale, width):
                         radius=width / 2, fill="white")
 
 
-def full():
-    img = background()
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((300, 150, 724, 874), radius=90, outline="white", width=58)  # the phone
-    d.rounded_rectangle((452, 200, 572, 236), radius=18, fill="white")               # its speaker
-    prompt(d, 512, 512, 1.0, 52)
-    return img
-
-
-def small():
+def draw():
     img = background()
     prompt(ImageDraw.Draw(img), 470, 500, 2.3, 130)
     return img
@@ -67,8 +58,11 @@ def ico(frames):
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    big, tiny = full(), small()
-    frames = [(tiny if s <= 24 else big).resize((s, s), Image.LANCZOS) for s in (16, 24, 32, 48, 64, 128, 256)]
+    img = draw()
+    # Every size Windows asks for at 100-200% scaling (small icon 16-32, large 32-64): when the exact size is
+    # missing, Tk's wm iconbitmap takes the FIRST frame and Windows stretches it, so 256 goes first as the fallback.
+    sizes = (256, 16, 20, 24, 28, 32, 40, 48, 56, 64, 72, 80, 96, 128)
+    frames = [img.resize((s, s), Image.LANCZOS) for s in sizes]
     (OUT / "icon.ico").write_bytes(ico(frames))
-    big.save(OUT / "icon.png", optimize=True)
+    img.save(OUT / "icon.png", optimize=True)
     print("written:", OUT / "icon.ico", OUT / "icon.png")

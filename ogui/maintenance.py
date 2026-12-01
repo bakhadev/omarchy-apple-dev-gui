@@ -6,10 +6,9 @@ import webbrowser
 
 import tkinter as tk
 from tkinter import messagebox, ttk
-from tkinter.scrolledtext import ScrolledText
 
 from ogui.config import APP_TITLE, GUI_DIR
-from ogui.helpers import run_quiet, shpath
+from ogui.helpers import LogText, run_quiet, shpath
 from ogui.jobs import heavy
 from ogui.scripts import SUDO_SHIM, XCSPEC_PY
 
@@ -98,7 +97,7 @@ echo "== install-toolchain.sh (safe to rerun: finished steps are skipped)"
             tree.heading(col, text=text)
             tree.column(col, width=w, stretch=(col == "subject"))
         pw.add(tree, weight=3)
-        detail = ScrolledText(pw, height=10, font=("Consolas", 9))
+        detail = LogText(pw, height=10, font=("Consolas", 9))
         pw.add(detail, weight=2)
         q = shlex.quote(path) if not path.startswith("~") else shpath(path)
         state = {"remote": ""}

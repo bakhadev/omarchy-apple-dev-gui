@@ -74,9 +74,8 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 ## Guide: what each button does
 
-The **menu bar** (File, Project, Tools, View, Help) has every command below in one place. Shortcuts: **Ctrl+N** new
-project, **Ctrl+S** save project settings, **F5** refresh status, **Ctrl+F** find in the log, **Ctrl+1…4** switch
-tabs, **F1** this guide, **Ctrl+Q** exit.
+Shortcuts: **Ctrl+N** new project, **Ctrl+S** save project settings, **F5** refresh status, **Ctrl+F** find in the
+log, **Ctrl+1…4** switch tabs, **F1** this guide, **Ctrl+Q** exit.
 
 ### Status panel
 One line “Tools”: ✓ all good, ⚠ a problem (details open by themselves). **Details ▾** shows every check:
@@ -151,9 +150,16 @@ download the `.p8` and press **Choose .p8…** — it is copied to `~/.appstorec
 
 ### Settings tab
 WSL distro, user, omarchy-apple-dev folder (**Browse…** if you moved it) and projects folder.
-**Check for new versions of this app once a day** (on by default): when GitHub has a newer release, a link
-“⬆ Version X is out” appears in the Status panel. The request is anonymous (only the app's name and version).
-**Check now** asks at once.
+**Check for new versions of this app once a day** (on by default). The request is anonymous (only the app's name and
+version); **Check now** asks at once.
+
+### Bottom bar and updates
+The bottom of the window shows the app's version. When GitHub has a newer release, “Version X is available — what's
+new” (the release page) and **⬆ Update to X** appear there. **Update**:
+- next to a git checkout of this repository: `git pull`, then restart;
+- a plain exe: downloads the new `OmarchyAppleDevGUI.exe` from the release, checks its SHA-256 against the release's
+  `.sha256` file (nothing is replaced on a mismatch), swaps the exe (the previous one is kept as `.exe.old` until
+  the next start) and restarts.
 
 ## Where things are
 
@@ -191,7 +197,7 @@ The icon is `assets/icon.ico`; `tools/make_icon.py` draws it (needs Pillow, only
 Code layout: `app.py` is the entry point (window, tabs, plumbing); `ogui/` holds the rest — `config.py` (constants,
 settings file), `helpers.py`, `icons.py` (PNG alpha removal), `scripts.py` (bash/Python run inside WSL), and one
 module per area: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_project.py`, `distribute.py`,
-`appstore.py`, `updates.py`, `history.py`, `logview.py`, `menu.py`. Each area is a mixin class that `App` inherits.
+`appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Each area is a mixin class that `App` inherits.
 
 Tests: `python -m pip install pytest`, then `python -m pytest` from the repository root (`tests/`), before a
 release build. They cover the logic that needs no window or WSL; 11 of them need a Linux bash and are skipped on Windows:

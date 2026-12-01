@@ -16,4 +16,5 @@ def test_icon_has_every_windows_size_as_png():
         png_w, png_h = struct.unpack(">II", data[offset + 16:offset + 24])
         assert (png_w, png_h) == (w or 256, h or 256) and bpp == 32
         sizes.append(png_w)
-    assert sizes == [16, 24, 32, 48, 64, 128, 256]
+    # 256 first: it is the frame Tk's wm iconbitmap falls back to (see helpers.set_window_icon)
+    assert sizes == [256, 16, 20, 24, 28, 32, 40, 48, 56, 64, 72, 80, 96, 128]
