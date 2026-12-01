@@ -8,6 +8,10 @@ each version is a git tag `vX.Y.Z`.
 - The menu bar is removed for now: the buttons already hold every command. Its keyboard shortcuts stay (Ctrl+N,
   Ctrl+S, F5, Ctrl+F, Ctrl+1…4, F1, Ctrl+Q).
 - The app icon is gray instead of blue.
+- **Sharp window and taskbar icon at any display scaling.** At 125% and other non-100% scales it was the 16 px
+  image stretched and blurry: Tk always used the first image of the .ico. The .ico now has every size Windows asks
+  for, and the window gets the exact one. One design at every size (the prompt, without the phone outline), so
+  the title bar, the taskbar and the exe match.
 - **Bottom bar with the version and an Update button.** When GitHub has a newer release, “Version X is available —
   what's new” and **⬆ Update to X** appear at the bottom of the window (instead of a link in the Status panel).
   Update pulls a git checkout, or downloads the release's exe, checks its SHA-256, swaps it and restarts.

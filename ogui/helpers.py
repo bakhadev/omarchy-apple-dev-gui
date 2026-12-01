@@ -19,6 +19,33 @@ def dec(b):
     return b.decode("utf-8", errors="replace")
 
 
+def set_window_icon(root, ico_path):
+    """Sharp title bar / taskbar icon at any display scaling. Tk's wm iconbitmap uses the FIRST frame of the .ico
+    whatever size Windows asks for (at 125% that is 20 and 40 px), so it ends up stretched or squeezed. LoadImageW
+    picks the frame closest to the size asked for; setting the window class icon gives it to every Tk dialog too."""
+    try:
+        root.iconbitmap(default=str(ico_path))  # the fallback, and the only way off Windows
+    except tk.TclError:
+        return
+    try:
+        u = ctypes.windll.user32
+    except AttributeError:
+        return
+    P = ctypes.c_void_p
+    u.GetParent.restype, u.GetParent.argtypes = P, [P]
+    u.LoadImageW.restype = P
+    u.LoadImageW.argtypes = [P, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+    u.SetClassLongPtrW.restype, u.SetClassLongPtrW.argtypes = P, [P, ctypes.c_int, P]
+    root.update_idletasks()
+    hwnd = u.GetParent(root.winfo_id()) or root.winfo_id()
+    # (GCLP_HICONSM, SM_CXSMICON), (GCLP_HICON, SM_CXICON); 1 = IMAGE_ICON, 0x10 = LR_LOADFROMFILE
+    for index, metric in ((-34, 49), (-14, 11)):
+        n = u.GetSystemMetrics(metric)
+        icon = u.LoadImageW(None, str(ico_path), 1, n, n, 0x10)
+        if icon:
+            u.SetClassLongPtrW(hwnd, index, icon)
+
+
 def run_quiet(argv, timeout=60):
     try:
         p = subprocess.run(argv, capture_output=True, timeout=timeout, creationflags=NOWIN,

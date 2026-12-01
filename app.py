@@ -23,7 +23,7 @@ from tkinter.scrolledtext import ScrolledText
 
 from ogui import config
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
-from ogui.helpers import Tooltip, run_quiet, shpath, win_to_linux
+from ogui.helpers import Tooltip, run_quiet, set_window_icon, shpath, win_to_linux
 from ogui.scripts import PRELUDE
 from ogui.jobs import JobsMixin
 from ogui.status import StatusMixin
@@ -66,10 +66,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         root.geometry(f"{min(int(1150 * k), sw - 40)}x{min(int(880 * k), sh - 80)}+20+10")
         root.minsize(min(int(950 * k), sw - 40), min(int(640 * k), sh - 80))
         root.report_callback_exception = self._on_tk_error
-        try:  # title bar and taskbar; default= also gives it to every dialog window
-            root.iconbitmap(default=str(GUI_DIR / "assets" / "icon.ico"))
-        except tk.TclError:
-            pass
+        set_window_icon(root, GUI_DIR / "assets" / "icon.ico")  # title bar, taskbar and every dialog
         threading.excepthook = self._on_thread_error
         self._build_ui()
         self._bind_shortcuts()
