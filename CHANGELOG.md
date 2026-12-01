@@ -28,7 +28,7 @@ each version is a git tag `vX.Y.Z`.
 - “VS Code” starts `code` without a shell: a path with `&`, `|` or `%` can no longer run another command.
 - Tests: `pytest` (73 tests: paths, bash quoting, `usbipd list` parsing, icon flattening with every PNG filter,
   build numbers and the pubspec `sed`, settings, Swift xcspec check/apply). `python -m pytest` from the repository
-  root, before a release build.
+  root. `build.ps1` runs them first and builds nothing when one fails (`-SkipTests` to build anyway).
 
 ## 0.1.4 — 2026-11-29
 

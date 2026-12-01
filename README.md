@@ -165,6 +165,8 @@ cd omarchy-apple-dev-gui
 powershell -ExecutionPolicy Bypass -File build.ps1   # needs Python 3.11+ for Windows
 ```
 
+`build.ps1` runs the tests first and builds nothing if one fails (`-SkipTests` to build anyway).
+
 `OmarchyAppleDevGUI.exe` is a small launcher with the interface (`app.py` and the `ogui/` package) bundled. If an
 `app.py` sits next to the exe, it and the `ogui/` folder beside it are used instead — so you can edit or `git pull`
 the interface and just restart, without rebuilding.
