@@ -106,9 +106,15 @@ def windows_notify(root, title, message):
 
 
 def usbipd_iphones():
+    """Apple devices usbipd sees on USB now: [{busid, name, state}], or None when usbipd is not installed."""
     rc, out = run_quiet(["usbipd", "list"], timeout=20)
     if rc == 127:
         return None
+    return parse_usbipd(out)
+
+
+def parse_usbipd(out):
+    """The Apple devices (VID 05ac) in the “Connected:” section of `usbipd list` output."""
     res, section = [], None
     for line in out.splitlines():
         if line.startswith("Connected"):
