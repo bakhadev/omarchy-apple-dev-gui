@@ -1,6 +1,6 @@
 """Draws assets/icon.ico (the exe and window icon) and assets/icon.png (1024 px).
 Needs Pillow, only for this script: python -m pip install pillow; python tools/make_icon.py
-32-256 px: an iPhone outline with a terminal prompt (>_) on a blue gradient; 16 and 24 px: the prompt alone,
+32-256 px: an iPhone outline with a terminal prompt (>_) on a gray gradient; 16 and 24 px: the prompt alone,
 since the phone outline turns to mush that small."""
 import io
 import struct
@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 N = 1024  # drawing size; every icon size is scaled down from it
-TOP, BOTTOM = (37, 99, 235), (79, 70, 229)
+TOP, BOTTOM = (107, 114, 128), (55, 65, 81)  # gray-500 -> gray-700
 OUT = Path(__file__).resolve().parent.parent / "assets"
 
 

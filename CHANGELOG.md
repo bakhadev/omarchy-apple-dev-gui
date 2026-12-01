@@ -7,6 +7,7 @@ each version is a git tag `vX.Y.Z`.
 
 - The menu bar is removed for now: the buttons already hold every command. Its keyboard shortcuts stay (Ctrl+N,
   Ctrl+S, F5, Ctrl+F, Ctrl+1…4, F1, Ctrl+Q).
+- The app icon is gray instead of blue.
 
 ## 0.1.6 — 2026-12-01
 
