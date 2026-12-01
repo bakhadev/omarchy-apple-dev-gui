@@ -1,4 +1,5 @@
 """Background jobs in WSL that outlive the window."""
+import functools
 import re
 import shlex
 import subprocess
@@ -9,7 +10,35 @@ from tkinter import messagebox
 
 from ogui.config import ANSI, APP_TITLE, NOWIN
 from ogui.helpers import dec, windows_notify
-from ogui.scripts import JOBS_DIR, JOBS_SCAN, JOB_RUNNER
+from ogui.scripts import BG_SCRIPT, JOBS_DIR, JOBS_SCAN, JOB_RUNNER
+
+
+def heavy(action):
+    """Decorator for actions that must not overlap install-toolchain/setup.sh in WSL (they replace the toolchain).
+    The check runs in a worker thread, since a sleeping WSL can take many seconds to answer; the window stays
+    responsive meanwhile, and the action itself then runs on the main thread."""
+    @functools.wraps(action)
+    def wrapper(self, *args, **kwargs):
+        if not self.guard():
+            return
+        self.set_busy(True, "Checking WSL background tasks…")
+
+        def work():
+            rc, out = self.wsl_quiet(BG_SCRIPT, timeout=30)
+            self.post("call", done, [l.split("=", 1)[1] for l in out.splitlines() if l.startswith("bg=")])
+
+        def done(bg):
+            self.set_busy(False)
+            if bg:
+                self._set("bg", "; ".join(bg), None)
+                messagebox.showwarning(APP_TITLE, (
+                    "Running in WSL now: " + "; ".join(bg) + ".\n\nIt changes the build tools, so builds "
+                    "and maintenance are blocked until it finishes. Logs are in the WSL home folder "
+                    "(install-toolchain.log, flutter-setup.log)."))
+                return
+            action(self, *args, **kwargs)
+        threading.Thread(target=work, daemon=True).start()
+    return wrapper
 
 
 class JobsMixin:

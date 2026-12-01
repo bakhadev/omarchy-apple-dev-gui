@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 APP_TITLE = "Omarchy Apple Dev GUI"
-APP_VERSION = "0.1.4"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
+APP_VERSION = "0.1.5"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
 REPO_URL = "https://github.com/bakhadev/omarchy-apple-dev-gui"
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "OmarchyAppleDevGUI"
@@ -27,18 +27,41 @@ ASC_URL = "https://appstoreconnect.apple.com/apps"
 BUNDLE_RE = r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+"
 
 
+CFG_LOAD_ERROR = ""  # set by load_cfg when config.json was unreadable; the app shows it in the log
+
+
 def load_cfg():
+    """Settings with defaults. A broken config.json is kept as config.json.bak (not silently replaced) and
+    CFG_LOAD_ERROR says so."""
+    global CFG_LOAD_ERROR
     cfg = dict(DEFAULTS)
     src = CFG_FILE if CFG_FILE.exists() else OLD_CFG_FILE
+    if not src.exists():
+        return cfg
     try:
-        cfg.update(json.loads(src.read_text(encoding="utf-8")))
-        if src is OLD_CFG_FILE:
-            save_cfg(cfg)
-    except Exception:
-        pass
+        data = json.loads(src.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as e:
+        bak = src.with_name(src.name + ".bak")
+        try:
+            os.replace(src, bak)
+            CFG_LOAD_ERROR = f"Settings file was unreadable ({e}); started with defaults. Old file: {bak}"
+        except OSError:
+            CFG_LOAD_ERROR = f"Settings file was unreadable ({e}); started with defaults: {src}"
+        return cfg
+    cfg.update(data)
+    if src is OLD_CFG_FILE:
+        save_cfg(cfg)
     return cfg
 
 
 def save_cfg(cfg):
+    """Write to a temporary file and swap it in: an interrupted write never leaves a half-written config."""
     CFG_DIR.mkdir(parents=True, exist_ok=True)
-    CFG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp = CFG_FILE.with_name(CFG_FILE.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps(cfg, indent=2, ensure_ascii=False))
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, CFG_FILE)

@@ -181,7 +181,15 @@ echo "Copied: $(du -sh . | cut -f1)"
         if not code:
             messagebox.showerror(APP_TITLE, "VS Code (the code command) was not found.")
             return
-        subprocess.Popen(f'"{code}" --remote wsl+{self.cfg["distro"]} "{p["path"]}"', shell=True, creationflags=NOWIN)
+        # `code` is code.cmd, which cmd.exe parses: an argument with one of these characters could run another
+        # command, and Python cannot quote for cmd. Project paths and distro names never need them.
+        args = ["--remote", f"wsl+{self.cfg['distro']}", p["path"]]
+        if any(c in a for a in args for c in '"%&|<>^!\r\n'):
+            messagebox.showerror(APP_TITLE, f"VS Code: the path or distro name has a character cmd.exe would "
+                                            f"misread: {p['path']}")
+            return
+        subprocess.Popen([code, *args], creationflags=NOWIN, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def open_explorer(self):
         p = self.current()

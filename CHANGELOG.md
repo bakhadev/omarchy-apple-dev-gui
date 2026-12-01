@@ -3,6 +3,33 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## 0.1.5 — 2026-12-01
+
+- Errors no longer vanish: an exception in a button handler or a background thread goes to the log with its
+  traceback and shows a message, instead of the button silently doing nothing (the exe has no console). One failing
+  step also no longer stops the log from updating.
+- The window no longer freezes while WSL wakes up: the check for a running toolchain update or Flutter setup before
+  Run, Validate, Export, Distribute, Update, Repair and Set up Flutter runs in the background (it could take up to
+  30 s). The app's own `git pull` in “Update all…” and the key permissions after “Choose .p8…” also run in the
+  background.
+- Sharp on high-DPI screens: the app declares itself DPI aware, so Windows no longer stretches a blurry 96-DPI
+  bitmap at 125–150 % scaling. The window size scales with the DPI and stays on the screen.
+- Settings are written atomically (temporary file, then swapped in): an interrupted write can no longer leave
+  a half-written config. An unreadable config is kept as `config.json.bak` and the log says so, instead of the
+  settings (App Store Connect key, build options) being silently reset.
+- Status, “Swift patches”: reads the xcspec values themselves instead of counting `*.orig` files. A `swift-bin`
+  reinstall puts the stock xcspecs back but leaves the `.orig` copies, so the row said “in place” while the patches
+  were gone (and localized `.strings` would not build). It now says how many of the three are in place.
+- “Repair” also sets those xcspec values as root: `install-toolchain.sh` only warns about them when the toolchain is
+  root-owned (AUR `swift-bin` in `/usr/lib/swift`), so neither Repair nor Update could restore them before.
+- App icon: transparency is also removed from palette PNGs (`tRNS`) and from grey or RGB PNGs with a transparent
+  colour, which the App Store rejects as well (ITMS-90717); before, only an alpha channel was. Colour-space chunks
+  (`sRGB`, `iCCP`, `gAMA`, `cHRM`) and `pHYs` are kept.
+- “VS Code” starts `code` without a shell: a path with `&`, `|` or `%` can no longer run another command.
+- Tests: `pytest` (73 tests: paths, bash quoting, `usbipd list` parsing, icon flattening with every PNG filter,
+  build numbers and the pubspec `sed`, settings, Swift xcspec check/apply). `python -m pytest` from the repository
+  root. `build.ps1` runs them first and builds nothing when one fails (`-SkipTests` to build anyway).
+
 ## 0.1.4 — 2026-11-29
 
 - Code split: `app.py` (2775 lines) is now the entry point with the window and tabs (~620 lines); the rest moved to

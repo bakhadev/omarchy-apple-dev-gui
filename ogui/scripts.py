@@ -103,6 +103,48 @@ STATE_RU = {
     "BETA_APPROVED": "beta approved", "BETA_REJECTED": "beta rejected",
 }
 
+# The CopyStrings encoding defaults install-toolchain.sh sets in Swift Build's xcspecs (Linux can only write
+# binary .strings and must be told the input encoding). For a package-owned toolchain (AUR swift-bin under
+# /usr/lib/swift) it only warns, the files being root's, and a swift-bin reinstall puts the stock ones back.
+# `check` prints "<patched> <total>"; `apply` (as root) sets the values, the same edit as install-toolchain.sh.
+# Usage: python3 - check|apply <<'PY' ... PY   (toolchain root from the swift on PATH)
+XCSPEC_PY = r'''
+import os, re, shutil, sys
+swift = shutil.which("swift")
+if not swift:
+    print("0 0"); sys.exit(0)
+root = re.sub(r"/usr/bin/[^/]+$", "", os.path.realpath(swift))
+FIXES = (("usr/share/pm/SwiftBuild_SWBUniversalPlatform.bundle/CopyStringsFile.xcspec", "STRINGS_FILE_INPUT_ENCODING", "utf-8"),
+         ("usr/share/pm/SwiftBuild_SWBCore.bundle/CoreBuildSystem.xcspec", "STRINGS_FILE_OUTPUT_ENCODING", "binary"),
+         ("usr/share/pm/SwiftBuild_SWBCore.bundle/NativeBuildSystem.xcspec", "STRINGS_FILE_OUTPUT_ENCODING", "binary"))
+apply = sys.argv[1:2] == ["apply"]
+done = total = 0
+for rel, setting, value in FIXES:
+    p = os.path.join(root, rel)
+    if not os.path.isfile(p):
+        continue
+    total += 1
+    lines = open(p).read().split("\n")
+    seen = wrong = 0  # a file may define the setting in several specs: each one counts
+    for i, line in enumerate(lines):
+        if f'Name = "{setting}";' in line or f"Name = {setting};" in line:
+            for j in range(i + 1, min(i + 12, len(lines))):
+                if "DefaultValue =" in lines[j]:
+                    seen += 1
+                    if f'"{value}";' not in lines[j]:
+                        wrong += 1
+                        lines[j] = re.sub(r'"[^"]*"\s*;', f'"{value}";', lines[j])
+                    break
+    if seen and wrong and apply:
+        open(p + ".tmp", "w").write("\n".join(lines))
+        os.replace(p + ".tmp", p)
+        print(f"patched {rel}: {setting} = {value} ({wrong} of {seen})")
+    if seen and (not wrong or apply):
+        done += 1
+print(f"{done} {total}") if not apply else print(f"Swift xcspec patches: {done} of {total} in place")
+sys.exit(0 if done == total else 1)
+'''
+
 STATUS_SCRIPT = r'''
 echo "home=$HOME"
 echo "user=$(id -un)"
@@ -110,7 +152,10 @@ v=$(swift --version 2>/dev/null | head -1); echo "swift=${v#*Swift version }"
 echo "xtool=$(xtool --version 2>/dev/null | awk '{print substr($3,1,10)}')"
 [ -d "$HOME/.swiftpm/swift-sdks/darwin.artifactbundle" ] && echo sdk=ok || echo sdk=
 echo "usbmuxd=$(pacman -Q usbmuxd-wsl 2>/dev/null | awk '{print $2}')"
-echo "patches=$(find /usr/lib/swift/usr/share/pm -name '*.orig' 2>/dev/null | wc -l)"
+echo "patches=$(python3 - check <<'XCSPEC'
+''' + XCSPEC_PY + r'''
+XCSPEC
+)"
 a=$(timeout 25 xtool auth status 2>/dev/null)
 echo "auth=$(printf '%s\n' "$a" | head -1)"
 echo "auth_key=$(printf '%s\n' "$a" | sed -n 's/.*ASC key ID: *//p')"

@@ -14,26 +14,31 @@ def _chunk(kind, body):
     return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xFFFFFFFF)
 
 
-def png_flatten(data):
-    """Drop the alpha channel (App Store rejects icons with alpha, ITMS-90717), compositing on white."""
-    w, h, depth, ctype, _, _, interlace = png_header(data)
-    if ctype not in (4, 6):
-        return data, False
-    if depth != 8 or interlace:
-        raise ValueError("16-bit or interlaced PNG with transparency: save it without an alpha channel")
-    pos, idat = 8, []
-    while pos < len(data):
+def _chunks(data):
+    """(kind, body) of every chunk after the signature."""
+    pos = 8
+    while pos + 8 <= len(data):
         n = struct.unpack(">I", data[pos:pos + 4])[0]
-        kind = data[pos + 4:pos + 8]
-        if kind == b"IDAT":
-            idat.append(data[pos + 8:pos + 8 + n])
+        yield data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
         pos += 12 + n
-    raw = zlib.decompress(b"".join(idat))
-    bpp = 4 if ctype == 6 else 2
+
+
+# Ancillary chunks kept when the colour type changes: colour space and pixel size stay valid without alpha
+# (sBIT, bKGD, hIST and the like depend on the colour type and are dropped).
+KEEP = (b"gAMA", b"cHRM", b"sRGB", b"iCCP", b"pHYs")
+
+
+def _png(w, h, depth, ctype, chunks, kept):
+    ihdr = struct.pack(">IIBBBBB", w, h, depth, ctype, 0, 0, 0)
+    body = b"".join(_chunk(k, b) for k, b in kept) + b"".join(_chunk(k, b) for k, b in chunks)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + body + _chunk(b"IEND", b"")
+
+
+def _unfilter(raw, w, h, bpp):
+    """Rows of an 8-bit, non-interlaced image with the PNG filters undone (bpp: bytes per pixel)."""
     stride = w * bpp
     prev = bytearray(stride)
-    out = bytearray()
-    p = 0
+    rows, p = [], 0
     for _ in range(h):
         f = raw[p]
         line = bytearray(raw[p + 1:p + 1 + stride])
@@ -55,8 +60,60 @@ def png_flatten(data):
                 c = prev[i - bpp] if i >= bpp else 0
                 pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
                 line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        elif f != 0:
+            raise ValueError(f"broken PNG: unknown filter {f}")
+        rows.append(line)
         prev = line
-        ch = bpp - 1
+    return rows
+
+
+def _on_white(c, a):
+    return (c * a + 255 * (255 - a)) // 255
+
+
+def png_flatten(data):
+    """Remove transparency (App Store rejects icons with alpha, ITMS-90717), compositing on white. Covers an alpha
+    channel (grey+alpha, RGBA) and tRNS transparency (palette, grey or RGB with a transparent colour).
+    Returns (png, changed)."""
+    w, h, depth, ctype, _, _, interlace = png_header(data)
+    chunks = list(_chunks(data))
+    trns = next((b for k, b in chunks if k == b"tRNS"), None)
+    idat = b"".join(b for k, b in chunks if k == b"IDAT")
+    kept = [(k, b) for k, b in chunks if k in KEEP]
+    if ctype == 3:  # palette: transparency is per palette entry, so only the palette changes
+        if trns is None:
+            return data, False
+        plte = next((b for k, b in chunks if k == b"PLTE"), None)
+        if plte is None:
+            raise ValueError("broken PNG: palette image without PLTE")
+        pal = bytearray(plte)
+        for i, a in enumerate(trns[:len(pal) // 3]):
+            for k in range(3):
+                pal[3 * i + k] = _on_white(pal[3 * i + k], a)
+        return _png(w, h, depth, 3, [(b"PLTE", bytes(pal)), (b"IDAT", idat)], kept), True
+    if ctype in (0, 2):  # grey / RGB: tRNS names one fully transparent colour
+        if trns is None:
+            return data, False
+        if depth != 8 or interlace:
+            raise ValueError("16-bit, low-bit-depth or interlaced PNG with a transparent colour: "
+                             "save it without transparency")
+        ch = 1 if ctype == 0 else 3
+        key = bytes(v & 255 for v in struct.unpack(f">{ch}H", trns[:2 * ch]))
+        out = bytearray()
+        for row in _unfilter(zlib.decompress(idat), w, h, ch):
+            for x in range(0, w * ch, ch):
+                if row[x:x + ch] == key:
+                    row[x:x + ch] = b"\xff" * ch
+            out += b"\x00" + row
+        return _png(w, h, 8, ctype, [(b"IDAT", zlib.compress(bytes(out), 9))], kept), True
+    if ctype not in (4, 6):
+        raise ValueError(f"unsupported PNG colour type {ctype}")
+    if depth != 8 or interlace:
+        raise ValueError("16-bit or interlaced PNG with transparency: save it without an alpha channel")
+    bpp = 4 if ctype == 6 else 2
+    ch = bpp - 1
+    out = bytearray()
+    for line in _unfilter(zlib.decompress(idat), w, h, bpp):
         alpha = line[ch::bpp]
         cols = [bytearray(line[k::bpp]) for k in range(ch)]
         if alpha != b"\xff" * w:
@@ -64,14 +121,12 @@ def png_flatten(data):
                 al = alpha[x]
                 if al != 255:
                     for col in cols:
-                        col[x] = (col[x] * al + 255 * (255 - al)) // 255
+                        col[x] = _on_white(col[x], al)
         o = bytearray(w * ch)
         for k in range(ch):
             o[k::ch] = cols[k]
         out += b"\x00" + o
-    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2 if ctype == 6 else 0, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(bytes(out), 9))
-            + _chunk(b"IEND", b"")), True
+    return _png(w, h, 8, 2 if ctype == 6 else 0, [(b"IDAT", zlib.compress(bytes(out), 9))], kept), True
 
 
 def iconset_best_png(iconset_dir):

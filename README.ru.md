@@ -171,6 +171,8 @@ cd omarchy-apple-dev-gui
 powershell -ExecutionPolicy Bypass -File build.ps1   # нужен Python 3.11+ для Windows
 ```
 
+`build.ps1` сначала запускает тесты и ничего не собирает, если хоть один упал (`-SkipTests` — собрать всё равно).
+
 `OmarchyAppleDevGUI.exe` — небольшой загрузчик со встроенным интерфейсом (`app.py` и пакет `ogui/`). Если рядом с exe
 лежит `app.py`, используются он и папка `ogui/` рядом: интерфейс можно править или обновлять через `git pull` и просто
 перезапускать, без пересборки.
@@ -179,6 +181,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1   # нужен Python 3.11+ �
 файл настроек), `helpers.py`, `icons.py` (удаление прозрачности PNG), `scripts.py` (bash/Python, выполняемые в WSL) и по
 модулю на область: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_project.py`, `distribute.py`,
 `appstore.py`. Каждая область — mixin-класс, от которого наследуется `App`.
+
+Тесты: `python -m pip install pytest`, затем `python -m pytest` в корне репозитория (`tests/`), перед сборкой
+релиза. Они покрывают логику, которой не нужны окно и WSL; 11 тестов нужен Linux-bash, на Windows они
+пропускаются: чтобы прогнать и их, запустите `python3 -m pytest` в WSL (из `/mnt/c/...`).
 
 ## Версии
 
