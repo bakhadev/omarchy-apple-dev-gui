@@ -3,7 +3,7 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.1.6 — 2026-12-01
 
 - **New version check**: once a day (Settings, on by default) the app asks GitHub for the latest release and shows
   “⬆ Version X is out” in the Status panel, linking to the release page. Anonymous; offline is silent. **Check now**
