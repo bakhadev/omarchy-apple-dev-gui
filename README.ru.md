@@ -212,7 +212,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1   # нужен Python 3.11+ �
 `appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Каждая область — mixin-класс, от которого наследуется `App`.
 
 Тесты: `python -m pip install pytest`, затем `python -m pytest` в корне репозитория (`tests/`), перед сборкой
-релиза. Они покрывают логику, которой не нужны окно и WSL; 11 тестов нужен Linux-bash, на Windows они
+релиза. Они покрывают логику, которой не нужны окно и WSL; 14 тестам нужен Linux-bash, на Windows они
 пропускаются: чтобы прогнать и их, запустите `python3 -m pytest` в WSL (из `/mnt/c/...`).
 
 ## Версии

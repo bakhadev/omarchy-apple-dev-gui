@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 APP_TITLE = "Omarchy Apple Dev GUI"
-APP_VERSION = "0.1.6"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
+APP_VERSION = "0.1.7"  # semver; bump together with CHANGELOG.md and a git tag vX.Y.Z (see README.md)
 REPO_URL = "https://github.com/bakhadev/omarchy-apple-dev-gui"
 NOWIN = 0x08000000  # CREATE_NO_WINDOW
 CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "OmarchyAppleDevGUI"

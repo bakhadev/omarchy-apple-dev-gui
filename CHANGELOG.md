@@ -3,7 +3,7 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.1.7 — 2026-12-12
 
 - **Open project…** (Ctrl+O): add an existing project from any folder, in WSL or on a Windows drive, without copying
   it into the projects folder. It stays where it is; WSL still does all the building. A folder on a Windows drive can

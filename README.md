@@ -206,7 +206,7 @@ module per area: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_p
 `appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Each area is a mixin class that `App` inherits.
 
 Tests: `python -m pip install pytest`, then `python -m pytest` from the repository root (`tests/`), before a
-release build. They cover the logic that needs no window or WSL; 11 of them need a Linux bash and are skipped on Windows:
+release build. They cover the logic that needs no window or WSL; 14 of them need a Linux bash and are skipped on Windows:
 run `python3 -m pytest` in WSL (from `/mnt/c/...`) to cover those too.
 
 ## Versioning
