@@ -4,16 +4,17 @@ import webbrowser
 from ogui.config import REPO_URL
 
 # Shortcut letters and the key Tk reports for them on a Russian keyboard layout
-CYRILLIC = {"n": "Cyrillic_te", "s": "Cyrillic_yeru", "q": "Cyrillic_shorti", "f": "Cyrillic_a"}
+CYRILLIC = {"n": "Cyrillic_te", "o": "Cyrillic_shcha", "s": "Cyrillic_yeru", "q": "Cyrillic_shorti", "f": "Cyrillic_a"}
 GUIDE_URL = REPO_URL + "#guide-what-each-button-does"
 
 
 class ShortcutsMixin:
     # ------------------------------------------------------------ keyboard shortcuts
     def _bind_shortcuts(self):
-        """Ctrl+N new project, Ctrl+S save project settings, F5 refresh status, Ctrl+1..4 tabs, F1 guide, Ctrl+Q exit
+        """Ctrl+N new project, Ctrl+O open project, Ctrl+S save project settings, F5 refresh status, Ctrl+1..4 tabs, F1 guide, Ctrl+Q exit
         (Ctrl+F is the log search, in logview.py)."""
         self._bind_key("n", self.new_project_dialog)
+        self._bind_key("o", self.open_project_dialog)
         self._bind_key("s", self.save_project_form)
         self._bind_key("q", self.on_close)
         self._bind_key("<F5>", self.refresh_status)

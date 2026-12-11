@@ -1,11 +1,11 @@
-"""ogui.helpers: output decoding, bash path quoting, Windows → WSL paths, `usbipd list` parsing."""
+"""ogui.helpers: output decoding, bash path quoting, Windows ↔ WSL paths, `usbipd list` parsing."""
 import subprocess
 import os
 import shutil
 
 import pytest
 
-from ogui.helpers import dec, parse_usbipd, shpath, win_to_linux
+from ogui.helpers import dec, linux_to_win, parse_usbipd, shpath, win_to_linux
 
 
 @pytest.mark.parametrize("path, linux", [
@@ -21,6 +21,23 @@ from ogui.helpers import dec, parse_usbipd, shpath, win_to_linux
 ])
 def test_win_to_linux(path, linux):
     assert win_to_linux(path, "archlinux") == linux
+
+
+@pytest.mark.parametrize("linux, win", [
+    ("/home/me/proj", r"\\wsl.localhost\archlinux\home\me\proj"),
+    ("/", "\\\\wsl.localhost\\archlinux\\"),
+    ("/mnt/d/Projects/My App", r"D:\Projects\My App"),   # a Windows drive: the drive itself, not through WSL
+    ("/mnt/d", "D:\\"),
+    ("/mnt/c/", "C:\\"),
+    ("/mnt/wsl/x", r"\\wsl.localhost\archlinux\mnt\wsl\x"),  # not a drive letter
+])
+def test_linux_to_win(linux, win):
+    assert linux_to_win(linux, "archlinux") == win
+
+
+@pytest.mark.parametrize("linux", ["/home/me/my app", "/mnt/d/Projects/x", "/mnt/e", "/opt"])
+def test_linux_to_win_round_trip(linux):
+    assert win_to_linux(linux_to_win(linux, "archlinux"), "archlinux") == linux
 
 
 def test_win_to_linux_other_distro():

@@ -74,8 +74,8 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 ## Guide: what each button does
 
-Shortcuts: **Ctrl+N** new project, **Ctrl+S** save project settings, **F5** refresh status, **Ctrl+F** find in the
-log, **Ctrl+1…4** switch tabs, **F1** this guide, **Ctrl+Q** exit.
+Shortcuts: **Ctrl+N** new project, **Ctrl+O** open project, **Ctrl+S** save project settings, **F5** refresh status,
+**Ctrl+F** find in the log, **Ctrl+1…4** switch tabs, **F1** this guide, **Ctrl+Q** exit.
 
 ### Status panel
 One line “Tools”: ✓ all good, ⚠ a problem (details open by themselves). **Details ▾** shows every check:
@@ -88,9 +88,15 @@ green is fine, yellow is a note, red needs fixing.
   builds and maintenance are blocked.
 
 ### Projects tab
-The list shows every project in the projects folder: Swift (`xtool.yml`) and Flutter (`pubspec.yaml` + `ios/`).
+The list shows every project in the projects folder: Swift (`xtool.yml`) and Flutter (`pubspec.yaml` + `ios/`),
+and the projects added with **Open project…** (in blue).
 - **New project…** — create Flutter or native Swift, clone from GitHub, or copy a folder (from a Windows drive or
   WSL) into the WSL projects folder.
+- **Open project…** — add an existing project from any folder, in WSL (`\\wsl.localhost\…`) or on a Windows drive
+  (`D:\…`), without copying it. Pick the project or a folder above it. For a Windows drive you are offered to copy it
+  into WSL instead: building from `/mnt/…` is slow and can break on file permissions. Right-click a project in the
+  list: open it in Explorer or VS Code, or **Remove from list** (the files stay). An opened folder that is not there
+  now (a drive not connected) is shown gray until it is back or removed.
 - **Git history** — the project's commits; click one to see its changes; git pull.
 - **VS Code / Project folder / Build folder** — open the project in VS Code (Remote-WSL), in Explorer, or the build
   output (Swift `xtool/`, Flutter `build/ios-linux/`).

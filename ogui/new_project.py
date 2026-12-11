@@ -1,16 +1,17 @@
-"""New project dialog: create, clone or copy; open in VS Code or Explorer."""
+"""New project dialog: create, clone or copy; open an existing project folder; open in VS Code or Explorer."""
 import os
 import re
 import shlex
 import shutil
 import subprocess
+import threading
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from ogui.config import APP_TITLE, BUNDLE_RE, NOWIN
+from ogui.config import APP_TITLE, BUNDLE_RE, NOWIN, save_cfg
 from ogui.helpers import Tooltip, shpath, win_to_linux
-from ogui.scripts import DETECT_SCRIPT
+from ogui.scripts import DETECT_SCRIPT, PROJECT_SCAN, parse_project_scan
 
 
 class NewProjectMixin:
@@ -167,6 +168,65 @@ echo "Copied: $(du -sh . | cut -f1)"
             self.refresh_projects_then(dest)
         self.run_job(f"New project {name}", script, on_done=done)
         return True
+
+    # ------------------------------------------------------------ open project
+    def open_project_dialog(self):
+        """Add an existing project to the list where it is: a folder in WSL or on a Windows drive (/mnt/…). The
+        folder picked may be the project or a folder above it (3 levels down). A Windows-drive folder can be copied
+        into WSL instead, as New project → Copy does."""
+        if not self.home:
+            messagebox.showinfo(APP_TITLE, "WSL is not ready yet: wait for the status check to finish.")
+            return
+        start = self.unc("~")
+        d = filedialog.askdirectory(parent=self.root, title="Open project (a folder in WSL or on a Windows drive)",
+                                    initialdir=str(start), mustexist=True)
+        if not d:
+            return
+        try:
+            lp = win_to_linux(d, self.cfg["distro"])
+        except ValueError as e:
+            messagebox.showerror(APP_TITLE, f"Open project: {e}")
+            return
+        if lp.startswith("/mnt/"):
+            ans = messagebox.askyesnocancel(APP_TITLE, (
+                f"{d} is on a Windows drive. Building from there is slow and can break on file permissions.\n\n"
+                f"Yes: copy it into WSL ({self.cfg['projects_root']}/<name>) and work on the copy (recommended).\n"
+                "No: open it where it is.\nCancel: do nothing."))
+            if ans is None:
+                return
+            if ans:
+                if self.guard():
+                    name = re.sub(r"[^A-Za-z0-9._-]+", "_", lp.rstrip("/").rsplit("/", 1)[-1]).strip("_") or "project"
+                    self._create_project("copy", name, "", "", lp, self.root)
+                return
+        self.logln(f"Looking for a project in {lp} …")
+        script = PROJECT_SCAN + f"omarchy_projects {shpath(lp)} 3 extra\n"
+
+        def work():
+            rc, out = self.wsl_quiet(script, timeout=60)
+            self.post("call", self._project_opened, lp, rc, out)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _project_opened(self, folder, rc, out):
+        found, missing, empty = parse_project_scan(out)
+        if not found:
+            why = (f"WSL did not answer (exit {rc}): {out.strip()[-300:]}" if rc else
+                   f"No folder {folder} in WSL." if missing else
+                   f"No iOS project in {folder}: looked for xtool.yml (Swift), or pubspec.yaml with "
+                   "ios/Runner.xcodeproj (Flutter), up to 3 levels down.\n\nA Flutter project without an ios folder: "
+                   "run `flutter create --platforms ios .` in it first.")
+            messagebox.showerror(APP_TITLE, why)
+            return
+        listed = {p["path"] for p in self.projects.values()}
+        extra = self.cfg.setdefault("extra_projects", [])
+        added = [path for _, _, path, _ in found if path not in listed and path not in extra]
+        extra.extend(added)
+        save_cfg(self.cfg)
+        for path in added:
+            self.logln(f"Opened: {path}", "ok")
+        if not added:
+            self.logln(f"Already in the list: {', '.join(path for _, _, path, _ in found)}")
+        self.refresh_projects_then(found[0][2])
 
     def refresh_projects_then(self, select_path):
         if select_path:

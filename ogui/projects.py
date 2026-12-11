@@ -14,46 +14,77 @@ from tkinter import filedialog, messagebox
 from ogui.config import APP_TITLE, BUNDLE_RE, FL_ICONSET, FL_INFO, FL_PBX, ICONSET_REL, save_cfg
 from ogui.helpers import shpath
 from ogui.icons import iconset_best_png, png_flatten, png_header
-from ogui.scripts import FLUTTER_WRAP, XIB_SKIP
+from ogui.scripts import FLUTTER_WRAP, PROJECT_SCAN, XIB_SKIP, parse_project_scan
 
 
 class ProjectsMixin:
     # ------------------------------------------------------------ projects
     def refresh_projects(self):
-        root = shpath(self.cfg["projects_root"])
-        script = f'''
-find {root} -maxdepth 3 \\( -name xtool.yml -o -name pubspec.yaml \\) -not -path '*/.*' -not -path "$REPO/*" \\
-  -not -path "$HOME/flutter/*" -not -path '*/build/*' -not -path '*/xtool/*' 2>/dev/null |
-while read -r f; do d=$(dirname "$f")
-  case "$f" in
-    *xtool.yml) echo "P|swift|$d|$(sed -n 's/^bundleID: *//p' "$f" | head -1)" ;;
-    *pubspec.yaml) [ -d "$d/ios/Runner.xcodeproj" ] &&
-      echo "P|flutter|$d|$(python3 "$REPO/flutter/tools/xcode_settings.py" "$d/ios" Release PRODUCT_BUNDLE_IDENTIFIER 2>/dev/null | head -1)" ;;
-  esac
-done
-'''
+        """Projects in the projects folder (3 levels down) and the folders opened with “Open project…”."""
+        script = PROJECT_SCAN + f"omarchy_projects {shpath(self.cfg['projects_root'])} 3 root\n" + "".join(
+            f"omarchy_projects {shpath(x)} 1 extra\n" for x in self.cfg.get("extra_projects", []))
+
+        # Two scans can overlap (one at start, one after “Open project…”): only the newest one fills the list.
+        self._scan_gen = gen = getattr(self, "_scan_gen", 0) + 1
 
         def work():
             rc, out = self.wsl_quiet(script, timeout=60)
-            items = [l.split("|", 3) for l in out.splitlines() if l.startswith("P|")]
-            self.post("call", self._fill_projects, items)
+            self.post("call", lambda: gen == self._scan_gen and self._fill_projects(*parse_project_scan(out)))
         threading.Thread(target=work, daemon=True).start()
 
-    def _fill_projects(self, items, select_path=None):
+    def _fill_projects(self, items, missing=(), empty=(), select_path=None):
         self.tree.delete(*self.tree.get_children())
         self.projects.clear()
         sel = None
         want = select_path or self.cfg.get("last_project")
-        for _, kind, path, bundle in sorted(items, key=lambda x: x[2].lower()):
+        for tag, kind, path, bundle in sorted(items, key=lambda x: x[2].lower()):
             name = path.rstrip("/").rsplit("/", 1)[-1]
-            iid = self.tree.insert("", "end", text=name, values=("Flutter" if kind == "flutter" else "Swift", bundle, path))
-            self.projects[iid] = {"path": path, "name": name, "bundle": bundle, "kind": kind}
+            extra = tag == "extra"
+            iid = self.tree.insert("", "end", text=name, tags=("extra",) if extra else (),
+                                   values=("Flutter" if kind == "flutter" else "Swift", bundle, path))
+            self.projects[iid] = {"path": path, "name": name, "bundle": bundle, "kind": kind, "extra": extra}
             if path == want:
                 sel = iid
+        # An opened folder that is not there now (a Windows drive, a moved folder) or holds no project: kept, shown
+        # grayed; the drive may be back next time. Right-click removes it.
+        self.missing_rows = {}
+        for state, rows in (("Not found", missing), ("No project", empty)):
+            for tag, folder in rows:
+                if tag == "extra":
+                    name = folder.rstrip("/").rsplit("/", 1)[-1]
+                    iid = self.tree.insert("", "end", text=name, tags=("missing",), values=(state, "", folder))
+                    self.missing_rows[iid] = folder
         if sel or self.projects:
             sel = sel or next(iter(self.projects))
             self.tree.selection_set(sel)
             self.tree.see(sel)
+
+    def _tree_menu(self, event):
+        """Right-click on a project: open its folder; forget a project opened with “Open project…”."""
+        iid = self.tree.identify_row(event.y)
+        m = tk.Menu(self.tree, tearoff=False)
+        if iid in getattr(self, "missing_rows", {}):
+            m.add_command(label="Remove from list", command=lambda: self.forget_project(self.missing_rows[iid]))
+            m.tk_popup(event.x_root, event.y_root)
+            return
+        if iid not in self.projects:
+            return
+        self.tree.selection_set(iid)
+        p = self.projects[iid]
+        m.add_command(label="Open in Explorer", command=self.open_explorer)
+        m.add_command(label="Open in VS Code", command=self.open_vscode)
+        m.add_separator()
+        m.add_command(label="Remove from list (files stay)", command=lambda: self.forget_project(p["path"]),
+                      state="normal" if p.get("extra") else "disabled")
+        m.tk_popup(event.x_root, event.y_root)
+
+    def forget_project(self, path):
+        self.cfg["extra_projects"] = [x for x in self.cfg.get("extra_projects", []) if x != path]
+        if self.cfg.get("last_project") == path:
+            self.cfg["last_project"] = ""
+        save_cfg(self.cfg)
+        self.logln(f"Removed from the list: {path} (the folder is untouched).")
+        self.refresh_projects()
 
     def current(self, quiet=False):
         s = self.tree.selection()

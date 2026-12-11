@@ -22,7 +22,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from ogui import config
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
-from ogui.helpers import LogText, Tooltip, run_quiet, set_window_icon, shpath, win_to_linux
+from ogui.helpers import LogText, Tooltip, linux_to_win, run_quiet, set_window_icon, shpath, win_to_linux
 from ogui.scripts import PRELUDE
 from ogui.jobs import JobsMixin
 from ogui.status import StatusMixin
@@ -216,11 +216,18 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
             self.tree.column(col, width=w)
         self.tree.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.load_project_form())
+        self.tree.bind("<Button-3>", self._tree_menu)
+        self.tree.tag_configure("extra", foreground="#1a5fb4")    # opened with “Open project…”
+        self.tree.tag_configure("missing", foreground="#8a8a8a")  # opened, but not there now
         lb = ttk.Frame(left)
         lb.pack(fill="x", pady=(6, 0))
         self.btn(lb, "Refresh list", self.refresh_projects, "Find the projects in the projects folder again", side="left")
         self.btn(lb, "New project…", self.new_project_dialog,
                  "Create a Flutter or Swift project, clone one from GitHub or copy one from a folder", action=True,
+                 side="left", padx=(6, 0))
+        self.btn(lb, "Open project…", self.open_project_dialog,
+                 "Add a project from any folder, in WSL or on a Windows drive (D:\\…), to the list. "
+                 "It stays where it is; a folder on a Windows drive can be copied into WSL instead.",
                  side="left", padx=6)
         self.btn(lb, "Git history", lambda: self.current() and self.show_git_history(self.current()["path"], self.current()["name"]),
                  "Recent commits of the selected project; click a commit to see its changes", side="left")
@@ -565,7 +572,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
     def unc(self, linux_path):
         if linux_path.startswith("~"):
             linux_path = (self.home or "/root") + linux_path[1:]
-        return Path("\\\\wsl.localhost\\" + self.cfg["distro"] + linux_path.replace("/", "\\"))
+        return Path(linux_to_win(linux_path, self.cfg["distro"]))
 
     def start_keepalive(self):
         """Idle WSL detaches the iPhone and stops the VM: keep one sleeper while the window is open."""

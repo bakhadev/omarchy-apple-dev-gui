@@ -256,6 +256,48 @@ PY
 )
 '''
 
+# omarchy_projects FOLDER DEPTH TAG: the projects in FOLDER, found up to DEPTH levels down, one line each:
+#   P|TAG|swift|<dir>|<bundle id>   or   P|TAG|flutter|<dir>|<bundle id>   (Flutter only with ios/Runner.xcodeproj)
+#   M|TAG|FOLDER   no such folder (a Windows drive not there, a folder moved)
+#   N|TAG|FOLDER   the folder is there but holds no project this app can build
+# find runs inside FOLDER, so a hidden folder above it (~/.work/app) does not hide its projects; hidden folders,
+# build output, omarchy-apple-dev itself and the Flutter SDK below it are skipped.
+PROJECT_SCAN = r'''
+omarchy_projects() {
+  local top=$1 base=${1%/} f d out
+  [ -d "$top" ] || { echo "M|$3|$1"; return; }
+  out=$(cd "$top" && find . -maxdepth "$2" \( -name xtool.yml -o -name pubspec.yaml \) -not -path '*/.*' \
+      -not -path '*/build/*' -not -path '*/xtool/*' 2>/dev/null |
+    while read -r f; do
+      d=$(dirname "$base/${f#./}")
+      case "$d/" in "$REPO"/*|"$HOME/flutter"/*) continue ;; esac
+      case "$f" in
+        *xtool.yml) echo "P|$3|swift|$d|$(sed -n 's/^bundleID: *//p' "$top/$f" | head -1)" ;;
+        *pubspec.yaml) [ -d "$d/ios/Runner.xcodeproj" ] &&
+          echo "P|$3|flutter|$d|$(python3 "$REPO/flutter/tools/xcode_settings.py" "$d/ios" Release PRODUCT_BUNDLE_IDENTIFIER 2>/dev/null | head -1)" ;;
+      esac
+    done)
+  [ -n "$out" ] && echo "$out" || echo "N|$3|$1"
+}
+'''
+
+
+def parse_project_scan(out):
+    """omarchy_projects output -> (projects, missing, empty). projects: [(tag, kind, path, bundle)], one per path,
+    the first one found winning (scan the projects folder first); missing/empty: [(tag, folder)]."""
+    projects, seen, missing, empty = [], set(), [], []
+    for line in out.splitlines():
+        parts = line.rstrip("\r").split("|", 4)
+        if parts[0] == "P" and len(parts) == 5:
+            tag, kind, path, bundle = parts[1:]
+            if path not in seen:
+                seen.add(path)
+                projects.append((tag, kind, path, bundle))
+        elif parts[0] in ("M", "N") and len(parts) >= 3:
+            (missing if parts[0] == "M" else empty).append((parts[1], "|".join(parts[2:])))
+    return projects, missing, empty
+
+
 DETECT_SCRIPT = r'''
 if [ -f xtool.yml ]; then echo "Type: Swift (xtool)"
 elif [ -f pubspec.yaml ] && [ -d ios/Runner.xcodeproj ]; then

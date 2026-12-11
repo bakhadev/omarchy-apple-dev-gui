@@ -144,6 +144,15 @@ def win_to_linux(p, distro):
     raise ValueError(f"unrecognized path {p}")
 
 
+def linux_to_win(p, distro):
+    """The Windows path of a Linux path, the reverse of win_to_linux: /mnt/d/x -> D:\\x (the drive itself, not
+    through WSL: faster, and works while WSL is stopped); anything else -> \\\\wsl.localhost\\<distro>\\…"""
+    m = re.match(r"^/mnt/([A-Za-z])(/.*)?$", p)
+    if m:
+        return m.group(1).upper() + ":\\" + (m.group(2) or "").strip("/").replace("/", "\\")
+    return "\\\\wsl.localhost\\" + distro + p.replace("/", "\\")
+
+
 class Tooltip:
     def __init__(self, widget, text):
         self.widget, self.text, self.tip = widget, text, None

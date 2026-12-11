@@ -16,6 +16,7 @@ GUI_DIR = Path(__file__).resolve().parent.parent  # the folder with app.py
 DEFAULTS = {
     "distro": "archlinux", "user": "", "repo": "~/omarchy-apple-dev", "projects_root": "~",
     "asc_key_id": "", "asc_issuer_id": "", "asc_key_path": "", "last_project": "",
+    "extra_projects": [],  # Linux paths of projects opened with “Open project…”, outside the projects folder
 }
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
 APPLE_VID = "05ac"
@@ -34,7 +35,7 @@ def load_cfg():
     """Settings with defaults. A broken config.json is kept as config.json.bak (not silently replaced) and
     CFG_LOAD_ERROR says so."""
     global CFG_LOAD_ERROR
-    cfg = dict(DEFAULTS)
+    cfg = dict(DEFAULTS, extra_projects=[])  # a list of its own, not the one in DEFAULTS
     src = CFG_FILE if CFG_FILE.exists() else OLD_CFG_FILE
     if not src.exists():
         return cfg
@@ -51,6 +52,8 @@ def load_cfg():
             CFG_LOAD_ERROR = f"Settings file was unreadable ({e}); started with defaults: {src}"
         return cfg
     cfg.update(data)
+    extra = cfg["extra_projects"]
+    cfg["extra_projects"] = [x for x in extra if isinstance(x, str) and x] if isinstance(extra, list) else []
     if src is OLD_CFG_FILE:
         save_cfg(cfg)
     return cfg

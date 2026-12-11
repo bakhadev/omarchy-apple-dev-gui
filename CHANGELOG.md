@@ -5,6 +5,12 @@ each version is a git tag `vX.Y.Z`.
 
 ## Unreleased
 
+- **Open project…** (Ctrl+O): add an existing project from any folder, in WSL or on a Windows drive, without copying
+  it into the projects folder. It stays where it is; WSL still does all the building. A folder on a Windows drive can
+  be copied into WSL instead (building from `/mnt/…` is slow). Opened projects are shown in blue; right-click one
+  for Explorer, VS Code or **Remove from list** (the files stay). One that is not there now is shown gray.
+- Files of a project on a Windows drive are read through the drive itself (`D:\…`), not through WSL.
+- The projects list no longer shows an older scan's result when two scans overlap.
 - **Task progress you can read.** The endlessly running bar (and the leftover green square when idle) is gone.
   Beside the log: the current stage of a build (“Package”, “Upload to App Store Connect”) and the elapsed time,
   also for a task reattached after a restart. A bar with a percentage appears when there is one to show: git clone
