@@ -3,7 +3,7 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.1.8 — 2026-12-12
 
 - **Terminal** button (and **Ctrl+T**, and “Open terminal here” on right-click): a WSL shell opened in the selected
   project's folder, as the distro user from Settings. A Windows Terminal tab when it is installed, else a console
