@@ -1,4 +1,4 @@
-"""New project dialog: create, clone or copy; open an existing project folder; open in VS Code or Explorer."""
+"""New project dialog: create, clone or copy; open an existing project folder; open in VS Code, Explorer or a terminal."""
 import os
 import re
 import shlex
@@ -250,6 +250,38 @@ echo "Copied: $(du -sh . | cut -f1)"
             return
         subprocess.Popen([code, *args], creationflags=NOWIN, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def open_terminal(self):
+        """A WSL shell in the project folder: a Windows Terminal tab if it is installed, else a console window."""
+        p = self.current()
+        if not p:
+            return
+        path = p["path"]
+        if path == "~" or path.startswith("~/"):
+            if not self.home:
+                messagebox.showinfo(APP_TITLE, "WSL is still being checked: try again in a moment.")
+                return
+            path = self.home + path[1:]
+        # The path goes to wsl.exe --cd as one argument (no shell involved). Windows Terminal splits its own
+        # command line on ";" and would break on a quote, so refuse those rather than open the wrong folder.
+        if any(c in path for c in '"\r\n'):
+            messagebox.showerror(APP_TITLE, f"Terminal: the path has a character the terminal cannot pass on: {path}")
+            return
+        wsl = ["wsl.exe", "-d", self.cfg["distro"]]
+        if self.cfg["user"]:
+            wsl += ["-u", self.cfg["user"]]
+        wsl += ["--cd", path]
+        wt = shutil.which("wt")
+        try:
+            if wt:
+                title = p.get("name") or os.path.basename(path.rstrip("/")) or "WSL"
+                args = ["new-tab", "--title", title, "--", *wsl]
+                subprocess.Popen([wt, *(a.replace(";", "\\;") for a in args)], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                subprocess.Popen(wsl, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        except OSError as e:
+            messagebox.showerror(APP_TITLE, f"Could not open a terminal: {e}")
 
     def open_explorer(self):
         p = self.current()

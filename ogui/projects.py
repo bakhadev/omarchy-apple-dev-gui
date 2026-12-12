@@ -73,6 +73,7 @@ class ProjectsMixin:
         p = self.projects[iid]
         m.add_command(label="Open in Explorer", command=self.open_explorer)
         m.add_command(label="Open in VS Code", command=self.open_vscode)
+        m.add_command(label="Open terminal here", command=self.open_terminal)
         m.add_separator()
         m.add_command(label="Remove from list (files stay)", command=lambda: self.forget_project(p["path"]),
                       state="normal" if p.get("extra") else "disabled")

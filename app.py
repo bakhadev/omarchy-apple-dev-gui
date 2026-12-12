@@ -233,6 +233,9 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                  "Recent commits of the selected project; click a commit to see its changes", side="left")
         self.btn(lb, "VS Code", self.open_vscode, "Open the project in VS Code through Remote-WSL", side="left", padx=6)
         self.btn(lb, "Project folder", self.open_explorer, "Open the project folder in Explorer", side="left")
+        self.btn(lb, "Terminal", self.open_terminal,
+                 "Open a WSL terminal in the project folder (Windows Terminal if installed). Ctrl+T",
+                 side="left", padx=(6, 0))
         self.btn(lb, "Build folder", self.open_build_dir,
                  "Open the build output folder (.ipa, .app): Swift xtool/, Flutter build/ios-linux/",
                  side="left", padx=6)

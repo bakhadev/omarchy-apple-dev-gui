@@ -3,6 +3,12 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **Terminal** button (and **Ctrl+T**, and “Open terminal here” on right-click): a WSL shell opened in the selected
+  project's folder, as the distro user from Settings. A Windows Terminal tab when it is installed, else a console
+  window.
+
 ## 0.1.7 — 2026-12-12
 
 - **Open project…** (Ctrl+O): add an existing project from any folder, in WSL or on a Windows drive, without copying

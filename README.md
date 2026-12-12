@@ -74,7 +74,7 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 ## Guide: what each button does
 
-Shortcuts: **Ctrl+N** new project, **Ctrl+O** open project, **Ctrl+S** save project settings, **F5** refresh status,
+Shortcuts: **Ctrl+N** new project, **Ctrl+O** open project, **Ctrl+S** save project settings, **Ctrl+T** terminal in the project folder, **F5** refresh status,
 **Ctrl+F** find in the log, **Ctrl+1…4** switch tabs, **F1** this guide, **Ctrl+Q** exit.
 
 ### Status panel
@@ -95,11 +95,12 @@ and the projects added with **Open project…** (in blue).
 - **Open project…** — add an existing project from any folder, in WSL (`\\wsl.localhost\…`) or on a Windows drive
   (`D:\…`), without copying it. Pick the project or a folder above it. For a Windows drive you are offered to copy it
   into WSL instead: building from `/mnt/…` is slow and can break on file permissions. Right-click a project in the
-  list: open it in Explorer or VS Code, or **Remove from list** (the files stay). An opened folder that is not there
+  list: open it in Explorer, VS Code or a terminal, or **Remove from list** (the files stay). An opened folder that is not there
   now (a drive not connected) is shown gray until it is back or removed.
 - **Git history** — the project's commits; click one to see its changes; git pull.
-- **VS Code / Project folder / Build folder** — open the project in VS Code (Remote-WSL), in Explorer, or the build
-  output (Swift `xtool/`, Flutter `build/ios-linux/`).
+- **VS Code / Project folder / Terminal / Build folder** — open the project in VS Code (Remote-WSL), in Explorer, a
+  WSL terminal in the project folder (a Windows Terminal tab if it is installed, else a console window; **Ctrl+T**),
+  or the build output (Swift `xtool/`, Flutter `build/ios-linux/`).
 
 Project settings (**Save** writes them to the project files):
 - **Bundle ID** — e.g. `com.company.app`; must match the App Store Connect record (`com.example.*` is not accepted).
