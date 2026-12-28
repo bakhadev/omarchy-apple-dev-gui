@@ -156,7 +156,8 @@ def world(tmp_path):
         (tmp_path / "calls").write_text("")
         r = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, env={
             **os.environ, "HOME": str(tmp_path), "PATH": f"{tmp_path}/bin:{os.environ['PATH']}", "PY": sys.executable,
-            "REPO": str(tmp_path / "repo"), "CALLS": str(tmp_path / "calls"), "STATE": "off", **env})
+            "REPO": str(tmp_path / "repo"), "CALLS": str(tmp_path / "calls"), "STATE": "off",
+            "DXG": "/no/gpu", "NVENC": "/no/nvidia", **env})
         return r, (tmp_path / "calls").read_text().splitlines()
     run.project, run.tmp = project, tmp_path
     return run
@@ -296,3 +297,31 @@ def test_flutter_builds_without_the_cocoapods_define(flutter):
 def test_a_failed_flutter_build_installs_nothing(flutter):
     r, calls = flutter(sim.run_script(str(flutter.project), {}), SHIP_FAILS="1")
     assert r.returncode == 1 and not [c for c in calls if "install" in c or "start" in c]
+
+
+@needs_bash
+@pytest.mark.parametrize("dxg, nvidia, builds, said, restart", [
+    (False, True, True, ["No GPU in this WSL"], False),
+    (True, False, True, ["GPU driver: ready"], True),
+    (True, True, True, ["GPU driver: ready", "Video on NVIDIA: ready"], True),
+    (True, True, False, ["note: no GPU driver", "note: no FFmpeg"], False)])
+def test_setup_never_fails_on_the_gpu_part(world, dxg, nvidia, builds, said, restart):
+    for name, there in (("dxg", dxg), ("nvenc", nvidia)):
+        if there:
+            (world.tmp / name).write_text("")
+    stubs = "".join(f"{f}() {{ {'true' if builds else 'false'}; }}\n" for f in ("gpu_driver", "gpu_video"))
+    script = sim.SIM_SETUP_SCRIPT.replace("sim_gpu_setup() {", stubs + "sim_gpu_setup() {")
+    (world.tmp / "bin" / "ldconfig").write_text("#!/bin/sh\necho libXrandr.so.2\n", newline="\n")
+    (world.tmp / "bin" / "ldconfig").chmod(0o755)
+    r, calls = world(script, DXG=str(world.tmp / "dxg"), NVENC=str(world.tmp / "nvenc"))
+    assert r.returncode == 0 and all(x in r.stdout for x in said), r.stdout + r.stderr
+    assert ("x86sim stop omarchy-gui" in calls) is restart
+
+
+@needs_bash
+def test_the_gpu_part_keeps_what_is_there(world):
+    for folder, version in (("mesa", sim.MESA_COMMIT), ("ffmpeg", sim.FFMPEG_TAG)):
+        (world.tmp / ".local/share/omarchy-gui" / folder).mkdir(parents=True)
+        (world.tmp / ".local/share/omarchy-gui" / folder / ".version").write_text(version + "\n")
+    r, _ = world(sim.SIM_GPU_SETUP + 'sim_gpu_setup; echo "new=$gpu_new"', DXG="/", NVENC="/")
+    assert r.stdout.split("\n")[:3] == ["GPU driver: already here", "Video on NVIDIA: already here", "new="]

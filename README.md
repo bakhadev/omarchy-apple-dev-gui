@@ -167,7 +167,10 @@ download the `.p8` and press **Choose .p8…** — it is copied to `~/.appstorec
 - **Set up Flutter…** — build the Dart iOS compiler for the installed Flutter (`flutter/setup.sh`, ~7 GB).
 - **Set up Simulator…** — optional: install [x86Sim](https://github.com/x86sim/x86sim) in WSL, let it download iOS 27.2
   from Apple (~8 GB) and create an iPhone. Needs 45 GB free on the Windows drive that holds WSL. Apple's license allows
-  its simulators only on Apple-branded computers; the dialog says so before anything is downloaded.
+  its simulators only on Apple-branded computers; the dialog says so before anything is downloaded. It also builds
+  x86Sim's Mesa driver, so the GPU draws, and with an NVIDIA card downloads FFmpeg, so it encodes the picture for the
+  browser; without them the simulator works, less smoothly. A discrete card needs Resizable BAR on in the BIOS.
+  Run it again after an update of this app: what is already there is kept.
 - **Task history** — the last 40 tasks with result and duration; click one for the end of its log, double-click
   (or **Open log**) for all of it. Also **History…** above the log.
 - **omarchy-apple-dev history**, **App history**, **Project page**.

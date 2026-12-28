@@ -11,8 +11,8 @@ each version is a git tag `vX.Y.Z`.
   browser. Optional: **Maintenance → Set up Simulator…** installs a pinned x86Sim release (SHA-256 checked), has it
   download iOS from Apple and creates an iPhone; it first checks the free space of the drive that holds WSL. The
   simulator build goes to `xtool/simulator/`, so the iPhone build in `xtool/` stays. Flutter apps that mix CocoaPods and Firebase plugins
-  get a workaround for x86Sim's `COCOAPODS` define (“unable to resolve module dependency: 'GoogleUtilities'”). x86Sim's Dozen driver in
-  `~/.local/share/omarchy-gui/mesa` and FFmpeg in `…/ffmpeg`, when they are there, move drawing and video to the GPU.
+  get a workaround for x86Sim's `COCOAPODS` define (“unable to resolve module dependency: 'GoogleUtilities'”). The setup also builds
+  x86Sim's Mesa driver (Dozen) and, with an NVIDIA card, downloads FFmpeg: the GPU then draws and encodes the picture.
   New Status line **Simulator**.
 - **Compatibility check for omarchy-apple-dev.** The app builds nothing itself: it runs the omarchy-apple-dev scripts
   by name, passes them flags and imports `tools/asc.py` for the upload progress. A `git pull` of that repository

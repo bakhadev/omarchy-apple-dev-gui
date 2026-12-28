@@ -21,6 +21,13 @@ X86SIM_TAG = "v0.22.1"
 X86SIM_FILE = "x86sim-0.22.1-x86_64.AppImage"
 X86SIM_SHA256 = "6e6eb92a85d4b0f0df638af11d499088ea8101f70bdb8681701efa59c372f85a"
 X86SIM_URL = "https://github.com/x86sim/x86sim"
+# Optional, for smoothness. Mesa: the x86sim branch of its fork, the only Vulkan driver for a GPU in WSL. FFmpeg: a
+# month's last build, which BtbN keeps for two years (the daily ones go after two weeks); LGPL is enough for NVENC.
+MESA_COMMIT = "5f1007d2965533ae0c10c0521ef99a8c67848e0a"
+LIBDRM_TAG = "libdrm-2.4.134"
+FFMPEG_TAG = "autobuild-2026-11-30-12-45"
+FFMPEG_FILE = "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-lgpl-shared-8.1.tar.xz"
+FFMPEG_SHA256 = "179ac9ed630bb93420b17fd21a4c790cf32e10e6a171ea40decff096d103f727"
 SIM_RUNTIME = "24B8117"  # iOS 27.2, x86Sim's default
 SIM_MODEL = "iPhone 17 Pro"
 SIM_DEVICE = "omarchy-gui"
@@ -90,8 +97,66 @@ sim_boot() {
 }
 '''
 
+# Each part ends in a note, never in a failed setup: without them the CPU draws and encodes. Built and unpacked aside,
+# so a folder that sim_gpu finds is complete; `.version` tells a later release of this app to replace it.
+SIM_GPU_SETUP = (f"MESA={MESA_COMMIT} DRM={LIBDRM_TAG} FF_TAG={FFMPEG_TAG} FF_FILE={FFMPEG_FILE} FF_SHA={FFMPEG_SHA256}\n" + r'''
+gpu_new=
+gpu_driver() (
+  o=$HOME/.local/share/omarchy-gui; b=$o/mesa-build
+  for t in gcc g++ git flex bison pkg-config python3; do
+    command -v "$t" >/dev/null || { echo "$t is not installed"; exit 1; }
+  done
+  rm -rf "$b" && mkdir -p "$b" && cd "$b" || exit 1
+  trap 'rm -rf "$b"' EXIT
+  {
+    python3 -m venv venv && venv/bin/pip -q install meson ninja mako pyyaml packaging &&
+    git clone -q --depth 1 -b "$DRM" https://gitlab.freedesktop.org/mesa/libdrm.git drm &&
+    git init -q src && git -C src fetch -q --depth 1 https://github.com/x86sim/mesa.git "$MESA" && git -C src checkout -q FETCH_HEAD
+  } >log 2>&1 || { tail -5 log; exit 1; }
+  rm -rf "$o/mesa"
+  export PATH="$b/venv/bin:$PATH" PKG_CONFIG_PATH="$o/mesa/dep/lib/pkgconfig" LD_LIBRARY_PATH="$o/mesa/dep/lib"
+  jobs=$(( ($(nproc) + 1) / 2 ))
+  {
+    meson setup drm/build drm --prefix="$o/mesa/dep" --libdir=lib --buildtype=release --auto-features=disabled -Dtests=false &&
+    ninja -C drm/build install &&
+    meson setup src/build src --prefix="$o/mesa/install" --libdir=lib --buildtype=release -Dvulkan-drivers=microsoft-experimental \
+      -Dgallium-drivers= -Dplatforms= -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dglx=disabled -Degl=disabled \
+      -Dgbm=disabled -Dllvm=disabled -Dmicrosoft-clc=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
+      -Dvulkan-layers= -Dtools= -Dbuild-tests=false &&
+    nice -n 10 ninja -C src/build -j "$jobs" install && [ -f "$o/mesa/install/share/vulkan/icd.d/dzn_icd.x86_64.json" ]
+  } >log 2>&1 || { tail -15 log; rm -rf "$o/mesa"; exit 1; }
+  rm -rf "$o/mesa/install/include" && echo "$MESA" > "$o/mesa/.version"
+)
+gpu_video() (
+  o=$HOME/.local/share/omarchy-gui; b=$o/ffmpeg-new
+  rm -rf "$b" && mkdir -p "$b" && cd "$b" || exit 1
+  trap 'rm -rf "$b"' EXIT
+  for try in 1 2 3 4 5 6; do
+    curl -fL -sS --speed-limit 1000 --speed-time 30 -C - -o ff.tar.xz \
+      "https://github.com/BtbN/FFmpeg-Builds/releases/download/$FF_TAG/$FF_FILE" && break
+    [ "$try" = 6 ] && exit 1
+    sleep 3
+  done
+  echo "$FF_SHA  ff.tar.xz" | sha256sum -c --status || { echo "$FF_FILE: wrong SHA-256, deleted"; exit 1; }
+  mkdir out && tar xf ff.tar.xz -C out --strip-components=1 --no-same-owner --wildcards '*/lib/*.so*' '*/LICENSE.txt' || exit 1
+  echo "$FF_TAG" > out/.version && rm -rf "$o/ffmpeg" && mv out "$o/ffmpeg"
+)
+sim_gpu_setup() {
+  o=$HOME/.local/share/omarchy-gui
+  if [ ! -e "${DXG:=/dev/dxg}" ]; then echo "No GPU in this WSL: the simulator draws on the CPU"; return 0; fi
+  if [ "$(cat "$o/mesa/.version" 2>/dev/null)" = "$MESA" ]; then echo "GPU driver: already here"
+  elif echo "GPU driver: building Mesa's Dozen, a few minutes" && gpu_driver; then echo "GPU driver: ready"; gpu_new=1
+  else echo "note: no GPU driver (see above); the simulator works, less smoothly"; fi
+  [ -e "${NVENC:=/usr/lib/wsl/lib/libnvidia-encode.so.1}" ] || return 0
+  if [ "$(cat "$o/ffmpeg/.version" 2>/dev/null)" = "$FF_TAG" ]; then echo "Video on NVIDIA: already here"
+  elif gpu_video; then echo "Video on NVIDIA: ready"; gpu_new=1
+  else echo "note: no FFmpeg (see above); the CPU encodes the picture for the browser"; fi
+  return 0
+}
+''')
+
 SIM_SETUP_SCRIPT = (f"SIM_DEV={SIM_DEVICE} TAG={X86SIM_TAG} FILE={X86SIM_FILE} SHA={X86SIM_SHA256}\n"
-                    f"RUNTIME={SIM_RUNTIME} MODEL={shlex.quote(SIM_MODEL)}\n" + SIM_BOOT + r'''
+                    f"RUNTIME={SIM_RUNTIME} MODEL={shlex.quote(SIM_MODEL)}\n" + SIM_BOOT + SIM_GPU_SETUP + r'''
 echo "== x86Sim =="
 have=$(command -v x86sim)
 if [ -n "$have" ] && ! grep -q '^# omarchy-gui' "$have"; then
@@ -137,7 +202,12 @@ echo "== Device =="
 if ! x86sim device path "$SIM_DEV" >/dev/null 2>&1; then
   x86sim device create --model "$MODEL" "$SIM_DEV" && x86sim fidelity "$SIM_DEV" fast || exit 1
 fi
-echo "== First start =="
+echo "== Graphics card (optional) =="
+sim_gpu_setup
+if [ -n "$gpu_new" ]; then  # a phone and a hub that are up keep the drivers they started with
+  x86sim serve stop >/dev/null 2>&1; x86sim stop "$SIM_DEV" >/dev/null 2>&1
+fi
+echo "== Start =="
 sim_boot
 ''')
 
@@ -288,7 +358,9 @@ class SimulatorMixin:
                 "libxrandr package if it is missing.\n"
                 f"2. It downloads iOS 27.2 from Apple (about 8 GB) and prepares it; {SIM_NEED_GB} GB must be free "
                 f"meanwhile ({space}). This can take an hour or more.\n"
-                f"3. Create a simulated {SIM_MODEL} and start it.\n\n"
+                f"3. Create a simulated {SIM_MODEL}.\n"
+                "4. For a smoother picture, build Mesa's GPU driver for WSL and, with an NVIDIA card, download FFmpeg "
+                "(50 MB). Optional: the setup goes on without them.\n\n"
                 "Apple's license allows its simulators only on Apple-branded computers: running them on this PC is "
                 "outside Apple's terms, and the decision is yours.\n\nContinue?"), icon="warning", default="no"):
             return
