@@ -37,6 +37,37 @@ def test_hub_url(lines, url):
     assert sim.hub_url(lines) == url
 
 
+STATUS = """x86sim serve: pid 5, listening on 127.0.0.1:7380
+control (watch and drive):
+  local        http://127.0.0.1:7380/?t=CONTROL-1_a
+view only:
+  local        http://127.0.0.1:7380/?t=VIEW
+"""
+
+
+@pytest.mark.parametrize("status, link", [
+    (STATUS, "http://127.0.0.1:7380/?t=CONTROL-1_a"),
+    (STATUS.replace("127.0.0.1:7380/?t=C", "evil.example/?t=C"), None),
+    ("x86sim serve: not running", None)])
+def test_control_link(status, link):
+    assert sim.control_link(status) == link
+
+
+def test_the_browser_gets_the_token_and_the_log_does_not(monkeypatch):
+    opened, log = [], []
+
+    class Now:  # a thread that runs at once
+        def __init__(self, target, daemon):
+            self.start = target
+    monkeypatch.setattr(sim.threading, "Thread", Now)
+    monkeypatch.setattr(sim.webbrowser, "open", opened.append)
+    w = Window()
+    w.logln, w.refresh_status = lambda text, tag=None: log.append(text), lambda: None
+    w.wsl_quiet, w.post = lambda script, timeout: (0, STATUS), lambda kind, f, *a: f(*a)
+    w._simulator_done(0, ["hub: http://127.0.0.1:7380"])
+    assert opened == ["http://127.0.0.1:7380/?t=CONTROL-1_a"] and "CONTROL" not in "".join(log)
+
+
 def test_release_is_pinned():
     assert re.fullmatch(r"[0-9a-f]{64}", sim.X86SIM_SHA256)
     assert sim.X86SIM_TAG[1:] in sim.X86SIM_FILE

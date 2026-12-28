@@ -7,6 +7,7 @@ the same iOS SDK bundle in ~/.swiftpm that omarchy-apple-dev registers."""
 import re
 import shlex
 import shutil
+import threading
 import webbrowser
 from tkinter import messagebox
 
@@ -174,6 +175,14 @@ def hub_url(lines):
     return None
 
 
+def control_link(status):
+    """The hub's local control link, with its token, from `x86sim serve status`, or None. x86Sim lets a browser in
+    without a token only when it runs in the same Linux; a Windows browser needs the link. Never log it."""
+    section = status.partition("control (watch and drive):")[2].partition("view only:")[0]
+    m = re.search(r"http://(?:127\.0\.0\.1|localhost):\d+/\?t=[\w.~-]+", section)
+    return m[0] if m else None
+
+
 def distro_disk(distro):
     """(drive, free GB) of the Windows drive that holds the distro's virtual disk, or None. `df` inside WSL shows the
     virtual disk's size (1 TB), not what the drive still has."""
@@ -239,6 +248,9 @@ class SimulatorMixin:
     def _simulator_done(self, rc, lines):
         url = hub_url(lines)
         if rc == 0 and url:
-            self.logln(f"Simulator screen (x86Sim): {url}", "ok")
-            webbrowser.open(url)
+            self.logln(f"Simulator screen (x86Sim) opens in the browser: {url}", "ok")
+
+            def work():
+                self.post("call", webbrowser.open, control_link(self.wsl_quiet("x86sim serve status", 30)[1]) or url)
+            threading.Thread(target=work, daemon=True).start()
         self.refresh_status()
