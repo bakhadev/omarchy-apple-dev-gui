@@ -7,7 +7,8 @@ import webbrowser
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ogui.config import APP_TITLE, GUI_DIR
+from ogui.compat import UPSTREAM_TESTED
+from ogui.config import APP_TITLE, APP_VERSION, GUI_DIR
 from ogui.helpers import LogText, run_quiet, shpath
 from ogui.jobs import heavy
 from ogui.scripts import SUDO_SHIM, XCSPEC_PY
@@ -19,9 +20,21 @@ class MaintenanceMixin:
     def update_all(self):
         behind = self.status.get("behind") or "?"
         news = "no new commits: only the tools are checked" if behind == "0" else f"new commits: {behind}"
+        dirty = self.status.get("repo_dirty", "")
+        if dirty and dirty != "0":
+            if not messagebox.askyesno(APP_TITLE, (
+                    f"omarchy-apple-dev has {dirty} locally changed files, so git pull will be refused and only "
+                    "install-toolchain.sh will run.\n\nTo update the scripts, commit or stash the changes first "
+                    "(Terminal: git stash, then “Update all…”, then git stash pop).\n\nContinue anyway?"),
+                    icon="warning"):
+                return
+        t = UPSTREAM_TESTED
+        checked = (f"This app ({APP_VERSION}) was checked with omarchy-apple-dev {t['version']} ({t['commit'][:7]}, "
+                   f"{t['date']}). Newer commits may rename a script or change its output: Status → Compatibility "
+                   "shows that after the update, and “Roll back omarchy-apple-dev” returns to the checked commit.")
         if not messagebox.askyesno(APP_TITLE, (
                 "What happens:\n\n"
-                f"1. git pull omarchy-apple-dev ({news}). The commit list goes to the log.\n"
+                f"1. git pull omarchy-apple-dev ({news}). The commit list goes to the log. {checked}\n"
                 "2. install-toolchain.sh: downloads and installs a new Swift (~1 GB), xtool, ipsw if needed, "
                 "rebuilds the SDK. On a slow connection this can take hours.\n"
                 "3. While it runs, builds, Run on iPhone and App Store uploads are unavailable.\n"
@@ -52,6 +65,35 @@ echo "== install-toolchain.sh (safe to rerun: finished steps are skipped)"
 '''
         self.run_job("Update omarchy-apple-dev", script, on_done=lambda rc, l: self.refresh_status(),
                      retries=10, watchdog=True)
+
+    @heavy
+    def rollback_upstream(self):
+        """Return the omarchy-apple-dev checkout to UPSTREAM_TESTED (git reset --hard on its branch, so the
+        upstream tracking and “new commits” stay right and “Update all…” can fast-forward again)."""
+        t = UPSTREAM_TESTED
+        if self.status.get("repo_rel") == "same":
+            messagebox.showinfo(APP_TITLE, f"omarchy-apple-dev is already at the checked commit {t['commit'][:7]} "
+                                           f"({t['date']}, {t['version']}).")
+            return
+        if not messagebox.askyesno(APP_TITLE, (
+                f"Return omarchy-apple-dev to the commit this app was checked with?\n\n{t['version']}, "
+                f"{t['commit'][:7]}, {t['date']}\n\n"
+                "git fetch, then git reset --hard: the checkout becomes exactly that commit. Refused if the repository "
+                "has local changes (commit or stash them first). Swift, xtool and the iOS SDK stay as installed; "
+                "“Update all…” brings the scripts forward again later."), icon="warning"):
+            return
+        script = r'''cd "$REPO" || { echo "FAIL: no repository at $REPO"; exit 1; }
+T=''' + t["commit"] + r'''
+git -c http.version=HTTP/1.1 fetch || echo "fetch failed: using the local history"
+git cat-file -e "$T^{commit}" 2>/dev/null || { echo "FAIL: commit $T is not in this repository (a fork, or not omarchy-apple-dev?)"; exit 1; }
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "FAIL: $REPO has local changes, nothing was changed:"; git status -s --untracked-files=no; exit 1
+fi
+echo "Was at: $(git log -1 --oneline)"
+git reset --hard "$T" || exit 1
+echo "Now at: $(git log -1 --oneline)"
+'''
+        self.run_job("Roll back omarchy-apple-dev", script, on_done=lambda rc, l: self.refresh_status())
 
     @heavy
     def repair(self):

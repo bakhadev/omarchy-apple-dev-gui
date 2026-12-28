@@ -11,6 +11,9 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 > **Unofficial.** This project is not affiliated with omarchy-apple-dev or with Apple. It only drives the
 > omarchy-apple-dev scripts; all building, signing and uploading is done by them.
+>
+> **Run on Simulator** is the work of [x86Sim](https://github.com/x86sim/x86sim), a separate project that runs Apple's
+> iOS Simulator on Linux. This app only installs it on request and calls it.
 
 ## Features
 
@@ -21,6 +24,8 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
   attach the build, fill in “What's New”; you press “Add for Review” on the website yourself).
 - **App Store Connect**: builds list with Apple processing and TestFlight status, “Prepare for review” for an
   uploaded build, API key setup.
+- **Run on Simulator** (optional, Swift projects): the iOS Simulator in WSL, by
+  [x86Sim](https://github.com/x86sim/x86sim), shown in your browser.
 - **Debugging on the iPhone**: live app log, crash reports pulled and symbolicated.
 - **Flutter**: flavor and two sets of `--dart-define` (one for the iPhone, one for the App Store builds).
 - **Background tasks**: builds and updates run in WSL independently of the window — close it and the task goes on;
@@ -86,6 +91,11 @@ green is fine, yellow is a note, red needs fixing.
 - **Maintenance…** — go to the Maintenance tab.
 - **WSL background** — an update or install running in WSL now, even one not started from the app. While it runs,
   builds and maintenance are blocked.
+- **omarchy-apple-dev** (Details) — the checkout's commit, new commits on the server, whether it is newer or older
+  than the commit this app version was checked with, and locally changed files (they make `git pull` refuse).
+- **Compatibility** (Details) — whether the omarchy-apple-dev scripts the app runs, the flags it passes and the
+  `tools/asc.py` functions it imports are still there. Red after an update of omarchy-apple-dev means a build or
+  upload is likely to fail: use **Roll back omarchy-apple-dev** on the Maintenance tab.
 
 ### Projects tab
 The list shows every project in the projects folder: Swift (`xtool.yml`) and Flutter (`pubspec.yaml` + `ios/`),
@@ -119,6 +129,9 @@ Project settings (**Save** writes them to the project files):
 
 Actions (named as in Xcode):
 - **▶ Run on iPhone** — build and install on the connected phone; “then log” opens the app log afterwards.
+- **▶ Run on Simulator** — build a Swift project for the iOS Simulator, start the simulated iPhone, install and launch;
+  its screen (x86Sim's page) opens in the browser. Needs **Maintenance → Set up Simulator…** once. The build is in
+  `xtool/simulator/`. Stop the device on that page to free its memory. Flutter projects are not supported yet.
 - **✓ Validate (offline)** — like Xcode's Validate App, but without contacting Apple: build the `.ipa` as for the
   store and check it against ~40–50 App Store rules (Info.plist, icon, architecture, signature…) with a test
   signature. What cannot be checked offline (app record, build number already used, server-side analysis) Apple
@@ -142,9 +155,17 @@ download the `.p8` and press **Choose .p8…** — it is copied to `~/.appstorec
 
 ### Maintenance tab (each action asks first)
 - **Update all…** — `git pull` omarchy-apple-dev and rerun `install-toolchain.sh` (new Swift, xtool, SDK, ipsw).
-  Shows what will happen first; can take hours on a slow connection. A patched `usbmuxd-wsl` package is kept.
+  Shows what will happen first, including the omarchy-apple-dev commit this app version was checked with; can take
+  hours on a slow connection. A patched `usbmuxd-wsl` package is kept. With local changes in the repository
+  `git pull` is skipped (stash them first: `git stash`, update, `git stash pop`).
+- **Roll back omarchy-apple-dev** — return the checkout to the commit this app version was checked with, when a
+  build or upload broke after an update. `git reset --hard` on the branch (refused with local changes); Swift,
+  xtool and the SDK stay as installed; **Update all…** brings the scripts forward again later.
 - **Repair (--repair)** — restore the SDK registration and Swift patches (e.g. after a `swift-bin` upgrade).
 - **Set up Flutter…** — build the Dart iOS compiler for the installed Flutter (`flutter/setup.sh`, ~7 GB).
+- **Set up Simulator…** — optional: install [x86Sim](https://github.com/x86sim/x86sim) in WSL, let it download iOS 27.2
+  from Apple (~8 GB) and create an iPhone. Needs 45 GB free on the Windows drive that holds WSL. Apple's license allows
+  its simulators only on Apple-branded computers; the dialog says so before anything is downloaded.
 - **Task history** — the last 40 tasks with result and duration; click one for the end of its log, double-click
   (or **Open log**) for all of it. Also **History…** above the log.
 - **omarchy-apple-dev history**, **App history**, **Project page**.
@@ -179,7 +200,7 @@ new” (the release page) and **⬆ Update to X** appear there. **Update**:
 
 ## Limitations
 
-- Everything omarchy-apple-dev cannot do, this app cannot do either: no iOS Simulator, Flutter builds are release
+- Everything omarchy-apple-dev cannot do, this app cannot do either: Flutter builds are release
   mode only (no hot reload on the phone), no Ad Hoc or Enterprise signing.
 - The app never submits for App Review.
 - Flutter projects without plugins need a small workaround (the app adds an empty plugin list through a wrapper,
@@ -204,7 +225,7 @@ The icon is `assets/icon.ico`; `tools/make_icon.py` draws it (needs Pillow, only
 Code layout: `app.py` is the entry point (window, tabs, plumbing); `ogui/` holds the rest — `config.py` (constants,
 settings file), `helpers.py`, `icons.py` (PNG alpha removal), `scripts.py` (bash/Python run inside WSL), and one
 module per area: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_project.py`, `distribute.py`,
-`appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Each area is a mixin class that `App` inherits.
+`simulator.py`, `appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Each area is a mixin class that `App` inherits.
 
 Tests: `python -m pip install pytest`, then `python -m pytest` from the repository root (`tests/`), before a
 release build. They cover the logic that needs no window or WSL; 14 of them need a Linux bash and are skipped on Windows:

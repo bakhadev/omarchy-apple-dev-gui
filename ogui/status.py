@@ -5,9 +5,11 @@ import threading
 import time
 
 
+from ogui.compat import COMPAT_SCRIPT, compat_status, repo_status
 from ogui.config import NOWIN
 from ogui.helpers import dec, usbipd_iphones
 from ogui.scripts import BG_SCRIPT, STATUS_SCRIPT
+from ogui.simulator import SIM_STATUS_SCRIPT, sim_status
 
 
 class StatusMixin:
@@ -17,7 +19,7 @@ class StatusMixin:
             lb.configure(text="checking…", style="TLabel")
 
         def work():
-            rc, out = self.wsl_quiet(STATUS_SCRIPT + BG_SCRIPT, timeout=120)
+            rc, out = self.wsl_quiet(STATUS_SCRIPT + COMPAT_SCRIPT + SIM_STATUS_SCRIPT + BG_SCRIPT, timeout=120)
             st = {"bg": []}
             for line in out.splitlines():
                 if "=" in line:
@@ -39,7 +41,8 @@ class StatusMixin:
         self.st_state[key] = ok
 
     TITLES = {"wsl": "WSL", "swift": "Swift", "xtool": "xtool", "sdk": "iOS SDK", "usbmuxd": "usbmuxd-wsl",
-              "patches": "Swift patches", "auth": "Apple sign-in", "repo": "omarchy-apple-dev", "flutter": "Flutter"}
+              "patches": "Swift patches", "auth": "Apple sign-in", "repo": "omarchy-apple-dev", "compat": "Compatibility",
+              "flutter": "Flutter"}
 
     def _summarize(self):
         bad = [self.TITLES[k] for k, v in self.st_state.items() if k in self.TITLES and v is False]
@@ -90,15 +93,10 @@ class StatusMixin:
             self._set("patches", f"{done} of {total} in place: press “Repair”", False)
         auth = st.get("auth", "")
         self._set("auth", auth or "not signed in (xtool auth)", auth.startswith("Logged in"))
-        behind = st.get("behind", "")
-        if not st.get("repo_ok"):
-            self._set("repo", f"not found in {self.cfg['repo']}: Settings → Browse", False)
-        elif not st.get("repo"):
-            self._set("repo", "found (not a git repository)", None)
-        elif behind and behind != "0":
-            self._set("repo", f"{st['repo']} · {behind} new commits", None)
-        else:
-            self._set("repo", f"{st['repo']} · up to date", True)
+        ok, text = repo_status(st)
+        self._set("repo", text if text is not None else f"not found in {self.cfg['repo']}: Settings → Browse", ok)
+        ok, text = compat_status(st)
+        self._set("compat", text, ok)
         usb = st.get("_usb")
         dev = st.get("device")
         if dev:
@@ -118,6 +116,8 @@ class StatusMixin:
             self._set("flutter", f"{fv} · ready", True)
         else:
             self._set("flutter", f"{fv} · needs “Set up Flutter”", None)
+        ok, text = sim_status(st)
+        self._set("sim", text, ok)
         bg = st.get("bg") or []
         self._set("bg", "; ".join(bg) if bg else "none", None if bg else True)
         if not self.cfg["asc_key_id"] and st.get("auth_key"):

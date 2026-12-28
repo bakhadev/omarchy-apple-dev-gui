@@ -21,6 +21,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from ogui import config
+from ogui.compat import UPSTREAM_TESTED
 from ogui.config import APP_TITLE, APP_VERSION, ASC_URL, GUI_DIR, NOWIN, REPO_URL, load_cfg, save_cfg
 from ogui.helpers import LogText, Tooltip, linux_to_win, run_quiet, set_window_icon, shpath, win_to_linux
 from ogui.scripts import PRELUDE
@@ -30,6 +31,7 @@ from ogui.maintenance import MaintenanceMixin
 from ogui.projects import ProjectsMixin
 from ogui.new_project import NewProjectMixin
 from ogui.distribute import DistributeMixin
+from ogui.simulator import SimulatorMixin
 from ogui.appstore import AppStoreMixin
 from ogui.updates import UpdatesMixin
 from ogui.logview import LogViewMixin
@@ -40,7 +42,7 @@ from ogui.progress import ProgressMixin
 
 # ---------------------------------------------------------------- the app
 class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMixin,
-          DistributeMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
+          DistributeMixin, SimulatorMixin, AppStoreMixin, UpdatesMixin, LogViewMixin,
           HistoryMixin, ShortcutsMixin, ProgressMixin):
     def __init__(self, root):
         self.root = root
@@ -112,9 +114,14 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
                  ("patches", "Swift patches", "CopyStrings encoding defaults in Swift Build's xcspecs (needed for localized .strings). "
                                     "A swift-bin reinstall removes them: use Repair"),
                  ("auth", "Apple sign-in", "xtool auth: Apple Developer sign-in (needed to install on a phone)"),
-                 ("repo", "omarchy-apple-dev", "Version of the scripts repository and how many commits came out since"),
+                 ("repo", "omarchy-apple-dev", "Version of the scripts repository, how many commits came out since, and whether "
+                                              "it is the commit this app was checked with (Maintenance → Roll back)"),
+                 ("compat", "Compatibility", "Whether the omarchy-apple-dev scripts, flags and tools/asc.py internals this app "
+                                           "relies on are still there. Red after an update of omarchy-apple-dev means a build "
+                                           "or upload is likely to fail: Maintenance → “Roll back omarchy-apple-dev”"),
                  ("iphone", "iPhone", "Whether WSL sees the phone"),
                  ("flutter", "Flutter for iOS", "Flutter in WSL (~/flutter) and whether its iOS compiler is built (setup.sh)"),
+                 ("sim", "Simulator", "Optional: the iOS Simulator in WSL through x86Sim (Maintenance → “Set up Simulator…”)"),
                  ("bg", "WSL background", "An update or install running in WSL right now (also ones not started "
                                      "from this app). While it runs, builds and maintenance are blocked.")]
         # Always visible: tools summary, iPhone, background jobs. The full list unfolds on demand
@@ -374,6 +381,9 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         cb = ttk.Checkbutton(runrow, text="then log", variable=self.v_runlog)
         cb.pack(side="left", padx=(6, 0))
         Tooltip(cb, "After installing, show the app's log from the iPhone right away (until “Stop”)")
+        self.btn(runrow, "▶ Run on Simulator", self.run_on_simulator,
+                 "Build for the iOS Simulator, install and launch; the screen opens in the browser. Runs on x86Sim, set up "
+                 "once with Maintenance → “Set up Simulator…”. Swift projects only.", action=True).pack(side="left", fill="x", expand=True, padx=(6, 0))
         for text, cmd, tip in [
                 ("✓ Validate (offline, nothing sent)", self.build_check,
                  "Like Validate App in Xcode, but offline: build the .ipa as for the store and check it against the "
@@ -460,9 +470,17 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
             ("Set up Flutter…", self.flutter_setup, (
                 "Once per Flutter version: build the Dart iOS compiler (flutter/setup.sh). Downloads ~7 GB "
                 "of Dart sources, then builds for 5–15 minutes.")),
+            ("Set up Simulator…", self.simulator_setup, (
+                "Optional: the iOS Simulator in WSL through x86Sim, a separate program (github.com/x86sim/x86sim). "
+                "Downloads iOS from Apple (~8 GB); needs 45 GB free on the drive that holds WSL.")),
+            ("Roll back omarchy-apple-dev", self.rollback_upstream, (
+                f"Return omarchy-apple-dev to the commit this app version was checked with ({UPSTREAM_TESTED['version']}, "
+                f"{UPSTREAM_TESTED['commit'][:7]}, {UPSTREAM_TESTED['date']}) when a build or upload broke after "
+                "“Update all…”. git reset --hard; refused if the repository has local changes. Swift, xtool and the SDK "
+                "stay as installed. “Update all…” brings it forward again.")),
         ]
         for i, (text, cmd, desc) in enumerate(rows):
-            b = ttk.Button(f, text=text, command=cmd, width=24)
+            b = ttk.Button(f, text=text, command=cmd, width=27)
             b.grid(row=i, column=0, sticky="nw", padx=8, pady=5)
             self.action_buttons.append(b)
             ttk.Label(f, text=desc, wraplength=760, justify="left", style="Hint.TLabel").grid(

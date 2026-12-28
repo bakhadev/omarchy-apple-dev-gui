@@ -331,8 +331,10 @@ done
 # through a reader that counts bytes (“upload: 41% (52.3 / 127.6 MB)”) and is sent again when the connection
 # drops (Apple's upload servers reset it now and then, which failed the whole task), and asc.call() reports when
 # the file is committed and how Apple's processing of it goes. Without asc.API, call or upload it fails loudly.
+# asc.upload() sends the parts from up to four threads (omarchy-apple-dev #245): the counter is shared under a
+# lock, and a part sent again gives back only its own bytes. tests/test_upload_py.py runs this against a fake asc.
 UPLOAD_PY = r'''
-import http.client, os, sys, time, urllib.error, urllib.request
+import http.client, os, sys, threading, time, urllib.error, urllib.request
 import asc
 
 RETRY_WAITS = [5, 15, 30]  # seconds before each new attempt of a part whose connection dropped
@@ -340,6 +342,7 @@ RETRY_WAITS = [5, 15, 30]  # seconds before each new attempt of a part whose con
 ipa = sys.argv[1]
 total = os.path.getsize(ipa)
 sent, shown, processing = 0, [-1, 0.0], [None]
+lock = threading.Lock()
 
 
 def report(force=False):
@@ -350,18 +353,23 @@ def report(force=False):
         print(f"upload: {pct}% ({sent / 1e6:.1f} / {total / 1e6:.1f} MB)", flush=True)
 
 
+def count(n, force=False):
+    global sent
+    with lock:
+        sent = max(0, min(total, sent + n))
+        report(force)
+
+
 class Counting:
     """A request body http.client reads in blocks: every block read is a block about to be sent."""
     def __init__(self, data):
         self.data, self.pos = data, 0
 
     def read(self, n=-1):
-        global sent
         n = len(self.data) - self.pos if n is None or n < 0 else n
         block = self.data[self.pos:self.pos + n]
         self.pos += len(block)
-        sent += len(block)
-        report()
+        count(len(block))
         return block
 
 
@@ -369,13 +377,13 @@ real_urlopen, real_call = urllib.request.urlopen, asc.call
 
 
 def urlopen(req, *args, **kwargs):
-    global sent
     if not (isinstance(req, urllib.request.Request) and isinstance(req.data, bytes)
             and not req.full_url.startswith(asc.API)):  # an API call, not an upload part
         return real_urlopen(req, *args, **kwargs)
-    body, before = req.data, sent
+    body = req.data
     for attempt, wait in enumerate(RETRY_WAITS + [None], 1):
-        req.data = Counting(body)  # resets Content-length: set it again, or urllib would send it chunked
+        counting = Counting(body)
+        req.data = counting  # resets Content-length: set it again, or urllib would send it chunked
         req.add_unredirected_header("Content-length", str(len(body)))
         try:
             return real_urlopen(req, *args, **kwargs)
@@ -383,17 +391,15 @@ def urlopen(req, *args, **kwargs):
             server = isinstance(e, urllib.error.HTTPError)
             if wait is None or (server and e.code < 500):  # out of attempts, or Apple refused this part
                 raise
-            sent = before  # the part is sent again from its start
+            count(-counting.pos)  # this part is sent again from its start: take back what was counted for it
             print(f"upload: the connection dropped ({e}); sending this part again in {wait} s "
                   f"(attempt {attempt + 1} of {len(RETRY_WAITS) + 1})", flush=True)
             time.sleep(wait)
 
 
 def call(method, path, body=None):
-    global sent
     if method == "PATCH" and path.startswith("/v1/buildUploadFiles/"):
-        sent = total
-        report(force=True)
+        count(total, force=True)
     r = real_call(method, path, body)
     if method == "PATCH" and path.startswith("/v1/buildUploadFiles/"):
         print("== Apple is checking the upload ==", flush=True)

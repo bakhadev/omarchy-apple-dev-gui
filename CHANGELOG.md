@@ -3,6 +3,33 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
+## Unreleased
+
+- **Run on Simulator** (Swift projects): build with `ship.sh --simulator`, install and launch in Apple's iOS Simulator
+  running in WSL through [x86Sim](https://github.com/x86sim/x86sim), a separate program; its screen opens in the
+  browser. Optional: **Maintenance → Set up Simulator…** installs a pinned x86Sim release (SHA-256 checked), has it
+  download iOS from Apple and creates an iPhone; it first checks the free space of the drive that holds WSL. The
+  simulator build goes to `xtool/simulator/`, so the iPhone build in `xtool/` stays. New Status line **Simulator**.
+- **Compatibility check for omarchy-apple-dev.** The app builds nothing itself: it runs the omarchy-apple-dev scripts
+  by name, passes them flags and imports `tools/asc.py` for the upload progress. A `git pull` of that repository
+  could rename a script or change `asc.py`, and nothing noticed until a build failed halfway. The Status panel now
+  has a **Compatibility** line: every script the app runs is there and executable, the flags it passes (`--device`,
+  `--install`, `--bundle-id`, …) are still accepted, and `asc.py` still has `API`, `call(method, path, body)` and an
+  `upload()` over urllib. Red means a build or upload is likely to fail.
+- **The checked commit.** Each app version records the omarchy-apple-dev commit it was checked with (this version:
+  `4ca7ba1` of 2026-12-24, 44 commits past v0.4.10, checked with a Validate of a Flutter app). The **omarchy-apple-dev** status line says when the checkout is newer or older
+  than that, and how many files are changed locally (which makes **Update all…** skip `git pull`; the dialog now
+  says so and how to stash them). **Update all…** names the checked commit before pulling.
+- **Roll back omarchy-apple-dev** (Maintenance): return the checkout to the checked commit when a build broke after
+  an update. `git reset --hard` on the branch, so “new commits” stays right and **Update all…** can go forward
+  again; refused if the repository has local changes. Swift, xtool and the SDK are left as installed.
+- **Upload progress with the new omarchy-apple-dev.** Since its #245, `asc.py` sends the parts of the .ipa from up
+  to four threads at once. The progress counter was written for one: the parts are now counted under a lock,
+  and a part sent again after a dropped connection gives back only its own bytes, so the percentage no longer
+  jumps. A test runs the hooks against a fake parallel `asc.upload()`.
+- Tests: every `$REPO/…` file and flag the code uses must be in the compatibility list, so a new dependency on
+  omarchy-apple-dev cannot appear without the Status check covering it.
+
 ## 0.1.8 — 2026-12-12
 
 - **Terminal** button (and **Ctrl+T**, and “Open terminal here” on right-click): a WSL shell opened in the selected
