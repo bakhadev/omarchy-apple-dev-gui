@@ -2,7 +2,8 @@
 
 x86Sim is a separate program. The app downloads its release into WSL, has it fetch iOS from Apple, creates one device
 and drives it with the `x86sim` command; the device's screen is x86Sim's own page, opened in the Windows browser.
-The app is built by omarchy-apple-dev (ship.sh --simulator). `x86sim dev setup` / `repair` are never run: they work on
+Swift projects are built by omarchy-apple-dev (ship.sh --simulator), Flutter ones, which it cannot build for the
+simulator, by `x86sim dev flutter build --simulator`. `x86sim dev setup` / `repair` are never run: they work on
 the same iOS SDK bundle in ~/.swiftpm that omarchy-apple-dev registers."""
 import re
 import shlex
@@ -13,6 +14,7 @@ from tkinter import messagebox
 
 from ogui.config import APP_TITLE
 from ogui.jobs import heavy
+from ogui.scripts import FLUTTER_WRAP, XIB_SKIP
 
 # The release that is installed, pinned with its SHA-256 (from the release's SHA256SUMS).
 X86SIM_TAG = "v0.22.1"
@@ -48,17 +50,43 @@ fi
 
 # bash: boots the device if it is off and waits for its home screen, then prints the hub's address as “hub: URL”.
 # `x86sim serve` prints links that carry control tokens: its output stays out of the task log.
-SIM_BOOT = r'''sim_boot() {
-  st=$(x86sim device list --json | python3 -c 'import json,sys; print(next((p["state"] for p in json.load(sys.stdin)["phones"] if p["name"] == sys.argv[1]), ""))' "$SIM_DEV")
+# Metal in the simulator needs the Vulkan loader; without it x86Sim boots with no Metal at all and says so only in its own
+# log: Swift apps still draw, Flutter apps stay black. Where the system has none, x86Sim gets the copy it ships, through
+# a folder that holds nothing else. The hub starts with it too: its page can start the device.
+# sim_gpu: two optional folders make it smoother, used when they are there: mesa/ (x86Sim's build of Mesa's Dozen, the
+# only GPU driver for Vulkan in WSL; without it the CPU draws) and ffmpeg/ (its libraries let the hub encode on NVIDIA).
+SIM_BOOT = r'''sim_gpu() {
+  o=$HOME/.local/share/omarchy-gui; wsl=/usr/lib/wsl/lib; icd=$o/mesa/install/share/vulkan/icd.d/dzn_icd.x86_64.json
+  [ -d "${WSL_LIB:=$wsl}" ] || return 0
+  if [ -f "$icd" ]; then
+    export VK_ADD_DRIVER_FILES=$icd dzn_enable_8bit_loads_stores=true
+    LD_LIBRARY_PATH="$WSL_LIB:$o/mesa/dep/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+  [ -d "$o/ffmpeg/lib" ] && LD_LIBRARY_PATH="$o/ffmpeg/lib:$WSL_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export LD_LIBRARY_PATH
+}
+sim_vulkan() {
+  ldconfig -p | grep -q 'libvulkan\.so\.1' && return 0
+  vk=$(ls -t "$HOME"/.local/share/x86sim/app/*/linux/mtlvk/target/lavapipe/libvulkan.so.1 2>/dev/null | head -1)
+  [ -n "$vk" ] || { echo "warning: no Vulkan loader (libvulkan.so.1) in WSL: Flutter apps will show a black screen"; return 0; }
+  mkdir -p "$HOME/.local/share/omarchy-gui/vulkan" && ln -sfn "$vk" "$HOME/.local/share/omarchy-gui/vulkan/libvulkan.so.1"
+  export LD_LIBRARY_PATH="$HOME/.local/share/omarchy-gui/vulkan${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+}
+sim_boot() {
+  sim_vulkan
+  sim_gpu
+  st=$(x86sim device list --json | python3 -c 'import json,sys; print(next((p["state"] + (" booted" if p.get("home") else "") for p in json.load(sys.stdin)["phones"] if p["name"] == sys.argv[1]), ""))' "$SIM_DEV")
   case "$st" in
     "") echo "FAIL: no simulator device $SIM_DEV: Maintenance → Set up Simulator"; return 1 ;;
-    off) x86sim start "$SIM_DEV" --wait 120 || return 1 ;;
-    *) echo "Simulator: $st" ;;
+    off*) x86sim start "$SIM_DEV" --wait 120 || return 1 ;;
+    *) echo "Simulator: $st"
+       pgrep -x mtlvk >/dev/null || echo "warning: the simulator runs without Metal, Flutter apps stay black: stop it on its page and run again" ;;
   esac
   x86sim serve --bg >/dev/null || { echo "FAIL: x86Sim's hub did not start"; return 1; }
   hub=$(x86sim serve status | sed -n 's/.*listening on \([^ ]*\).*/\1/p' | head -1)
   echo "hub: http://${hub:-127.0.0.1:7380}"
-  x86sim --phone "$SIM_DEV" wait home 900 || { echo "FAIL: the simulator did not reach its home screen in 15 minutes"; return 1; }
+  # `wait home` looks for the home screen in the picture: with an app open on a phone that is up it would never end
+  [ "$st" = "running booted" ] || x86sim --phone "$SIM_DEV" wait home 900 || { echo "FAIL: the simulator did not reach its home screen in 15 minutes"; return 1; }
 }
 '''
 
@@ -137,6 +165,37 @@ APP="$PWD/xtool/simulator/$(basename "$app")"
 restore
 '''
 
+# x86Sim 0.22.1 hands the CocoaPods plugins' "-D COCOAPODS" to every Swift package of the app. Packages that serve both
+# (Firebase, AppCheck) then import CocoaPods module names and fail: "unable to resolve module dependency:
+# 'GoogleUtilities'". x86Sim runs the swift it finds on PATH, so it gets the toolchain through a folder of links whose
+# `swift` drops that one define. The folder keeps its place: a new path would rebuild every plugin each time.
+# WEAK_FRAMEWORKS= turns off the weak link of SwiftUICore: only iOS below 18 needs it, and it stops the build of an app
+# whose Runner has classic bind opcodes.
+SIM_BUILD_FLUTTER = r'''real=$(dirname "$(readlink -f "$(command -v swift)")")/swift   # not its target: swift-driver needs the name
+[ -x "$real" ] || { echo "FAIL: swift is not installed in WSL"; exit 1; }
+links=$HOME/.local/share/omarchy-gui/sim-swift
+rm -rf "$links" && mkdir -p "$links" && ln -s "$(dirname "$real")"/* "$links/" && rm -f "$links/swift" || exit 1
+cat > "$links/swift" <<'SH'
+#!/bin/bash
+args=("$@"); out=(); i=0
+while [ $i -lt ${#args[@]} ]; do
+  if [ "${args[i]}" = -Xswiftc ]; then
+    if [[ "${args[i+1]}" =~ ^-DCOCOAPODS(=1)?$ ]]; then i=$((i+2)); continue; fi
+    if [ "${args[i+1]}" = -D ] && [ "${args[i+2]}" = -Xswiftc ] && [[ "${args[i+3]}" =~ ^COCOAPODS(=1)?$ ]]; then
+      i=$((i+4)); continue
+    fi
+  fi
+  out+=("${args[i]}"); i=$((i+1))
+done
+exec "$OGUI_SWIFT" "${out[@]}"
+SH
+chmod +x "$links/swift" || exit 1
+echo "== Build for the simulator (the first build of an app with many plugins takes long) =="
+OGUI_SWIFT=$real WEAK_FRAMEWORKS= PATH="$links:$PATH" x86sim dev flutter build --simulator . "${DEFINES[@]}" || exit 1
+APP="$PWD/build/ios-linux-sim/Runner.app"
+[ -f "$APP/Info.plist" ] || { echo "FAIL: no Runner.app in build/ios-linux-sim/ after the build"; exit 1; }
+'''
+
 SIM_INSTALL = r'''BID=$("$PY" -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleIdentifier"])' "$APP/Info.plist") || exit 1
 echo "== Start the simulator =="
 sim_boot || exit 1
@@ -145,9 +204,15 @@ x86sim install "$SIM_DEV" "$APP" && x86sim launch "$SIM_DEV" "$BID"
 '''
 
 
-def run_script(path):
-    """bash: build the Swift project at `path` for the simulator, install and launch it."""
-    return (f"SIM_DEV={SIM_DEVICE}\n" + SIM_BOOT + f"cd {shlex.quote(path)} || exit 1\n" + SIM_BUILD_SWIFT + SIM_INSTALL)
+def run_script(path, flutter=None):
+    """bash: build the project at `path` for the simulator, install and launch it. `flutter`: the project's flavor and
+    dart-defines, None for a Swift project."""
+    build = SIM_BUILD_SWIFT
+    if flutter is not None:
+        build = (FLUTTER_WRAP + XIB_SKIP + "omarchy_skip_xibs . || exit 1\n"
+                 + (f"export FLAVOR={shlex.quote(flutter['flavor'])}\n" if flutter.get("flavor") else "")
+                 + f"DEFINES=({' '.join(map(shlex.quote, flutter.get('defines_dev', '').split()))})\n" + SIM_BUILD_FLUTTER)
+    return f"SIM_DEV={SIM_DEVICE}\n" + SIM_BOOT + f"cd {shlex.quote(path)} || exit 1\n" + build + SIM_INSTALL
 
 
 def sim_status(st):
@@ -235,15 +300,12 @@ class SimulatorMixin:
         p = self._project_prep()
         if not p:
             return
-        if p.get("kind") == "flutter":
-            messagebox.showinfo(APP_TITLE, "Run on Simulator builds Swift projects only for now: omarchy-apple-dev has "
-                                           "no Flutter build for the simulator. Use “Run on iPhone”.")
-            return
         if not self.status.get("sim_ios") or not self.status.get("sim_state"):
             messagebox.showinfo(APP_TITLE, "The simulator is not set up: Maintenance → “Set up Simulator…”. "
                                            "If you just did that, press “Refresh”.")
             return
-        self.run_job(f"Run {p['name']} on Simulator", run_script(p["path"]), on_done=self._simulator_done, collect=True)
+        flutter = self.cfg.get("flutter_opts", {}).get(p["path"], {}) if p.get("kind") == "flutter" else None
+        self.run_job(f"Run {p['name']} on Simulator", run_script(p["path"], flutter), on_done=self._simulator_done, collect=True)
 
     def _simulator_done(self, rc, lines):
         url = hub_url(lines)

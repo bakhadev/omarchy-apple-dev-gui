@@ -75,7 +75,8 @@ def test_release_is_pinned():
 
 def test_the_shared_sdk_is_left_alone():
     """x86sim dev setup / repair would work on omarchy-apple-dev's SDK bundle in ~/.swiftpm."""
-    assert not re.search(r"x86sim dev\b", sim.SIM_SETUP_SCRIPT + sim.run_script("/p"))
+    scripts = sim.SIM_SETUP_SCRIPT + sim.run_script("/p") + sim.run_script("/p", {})
+    assert set(re.findall(r"x86sim dev\b *(\w+ \w+)", scripts)) == {"flutter build"}
 
 
 class Window(sim.SimulatorMixin):
@@ -99,8 +100,8 @@ def dialogs(monkeypatch):
 
 
 @pytest.mark.parametrize("kind, status, started", [
-    ("swift", READY, True), ("swift", {}, False), ("flutter", READY, False)])
-def test_run_needs_a_swift_project_and_the_setup(dialogs, kind, status, started):
+    ("swift", READY, True), ("swift", {}, False), ("flutter", READY, True), ("flutter", {}, False)])
+def test_run_needs_the_setup(dialogs, kind, status, started):
     w = Window(kind, status)
     sim.SimulatorMixin.run_on_simulator.__wrapped__(w)
     assert bool(w.jobs) is started and bool(dialogs) is not started
@@ -122,7 +123,11 @@ def test_setup_checks_the_drive_that_holds_wsl(dialogs, monkeypatch, disk, statu
 FAKE_X86SIM = r'''#!/bin/bash
 echo "x86sim $*" >> "$CALLS"
 case "$*" in
-  "device list --json") echo '{"phones": [{"name": "other", "state": "running", "home": true}, {"name": "omarchy-gui", "state": "'"$STATE"'", "home": false}]}' ;;
+  "dev flutter build"*) swift build -Xswiftc -D -Xswiftc COCOAPODS -Xswiftc -DCOCOAPODS -Xswiftc -D -Xswiftc "A B" --product Runner
+    [ "$SHIP_FAILS" = 1 ] && exit 1
+    echo "flavor=$FLAVOR weak=${WEAK_FRAMEWORKS-unset} clang=$(command -v clang)" >> "$CALLS"; mkdir -p build/ios-linux-sim/Runner.app
+    "$PY" -c 'import plistlib; plistlib.dump({"CFBundleIdentifier": "com.f.l"}, open("build/ios-linux-sim/Runner.app/Info.plist", "wb"))' ;;
+  "device list --json") echo '{"phones": [{"name": "other", "state": "running", "home": true}, {"name": "omarchy-gui", "state": "'"$STATE"'", "home": '"${HOME_SEEN:-false}"'}]}' ;;
   "serve --bg") echo "local http://127.0.0.1:7381/?t=SECRET" ;;
   "serve status") echo "x86sim serve: pid 5, listening on 127.0.0.1:7381"; echo "local http://127.0.0.1:7381/?t=SECRET" ;;
 esac
@@ -172,9 +177,51 @@ def test_run_builds_boots_installs_and_launches(world):
 
 
 @needs_bash
+@pytest.mark.parametrize("system_has_it, shipped, path", [
+    (False, True, "omarchy-gui/vulkan"), (True, True, ""), (False, False, "")])
+def test_the_simulator_gets_a_vulkan_loader(world, system_has_it, shipped, path):
+    ldconfig = world.tmp / "bin" / "ldconfig"
+    ldconfig.write_text(f"#!/bin/sh\necho {'libvulkan.so.1' if system_has_it else 'libc.so.6'}\n", newline="\n")
+    ldconfig.chmod(0o755)
+    if shipped:
+        lib = world.tmp / ".local/share/x86sim/app/0.22.1/linux/mtlvk/target/lavapipe/libvulkan.so.1"
+        lib.parent.mkdir(parents=True)
+        lib.write_text("")
+    r, _ = world(sim.SIM_BOOT + 'sim_vulkan; echo "path=$LD_LIBRARY_PATH"; ls "${LD_LIBRARY_PATH:-/nowhere}"', LD_LIBRARY_PATH="")
+    got = r.stdout.splitlines()
+    assert next(x for x in got if x.startswith("path=")).endswith(path) and (("libvulkan.so.1" in got) is bool(path))
+    assert ("warning" in r.stdout) is not (system_has_it or shipped)
+
+
+@needs_bash
+@pytest.mark.parametrize("have", [(), ("mesa",), ("mesa", "ffmpeg")])
+def test_the_gpu_folders_are_used_only_when_there(world, have):
+    base, wsl = world.tmp / ".local/share/omarchy-gui", world.tmp / "wsl"
+    wsl.mkdir()
+    if "mesa" in have:
+        icd = base / "mesa/install/share/vulkan/icd.d/dzn_icd.x86_64.json"
+        icd.parent.mkdir(parents=True)
+        icd.write_text("{}")
+    if "ffmpeg" in have:
+        (base / "ffmpeg" / "lib").mkdir(parents=True)
+    r, _ = world(sim.SIM_BOOT + 'sim_gpu; echo "$VK_ADD_DRIVER_FILES|$LD_LIBRARY_PATH"', WSL_LIB=str(wsl), LD_LIBRARY_PATH="/own",
+                 VK_ADD_DRIVER_FILES="")
+    driver, path = r.stdout.strip().split("|")
+    assert bool(driver) is ("mesa" in have) and ("ffmpeg/lib" in path) is ("ffmpeg" in have) and path.endswith("/own")
+
+
+@needs_bash
 def test_a_running_device_is_not_started_again(world):
     r, calls = world(sim.run_script(str(world.project)), STATE="running")
     assert r.returncode == 0 and not [c for c in calls if c.startswith("x86sim start")]
+    assert "x86sim --phone omarchy-gui wait home 900" in calls  # still booting
+
+
+@needs_bash
+def test_a_booted_phone_with_an_app_open_is_not_waited_for(world):
+    r, calls = world(sim.run_script(str(world.project)), STATE="running", HOME_SEEN="true")
+    assert r.returncode == 0 and calls[-1] == "x86sim launch omarchy-gui com.a.b"
+    assert not [c for c in calls if "wait home" in c or c.startswith("x86sim start")]
 
 
 @needs_bash
@@ -212,3 +259,40 @@ def test_setup_installs_the_missing_library(world):
     r, calls = world(sim.SIM_SETUP_SCRIPT)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "sudo -n pacman -S --needed --noconfirm libxrandr" in calls
+
+
+@pytest.fixture
+def flutter(world):
+    """`world` with a stand-in Swift toolchain (bin/swift links to it, as in WSL) and a Flutter that does nothing"""
+    toolchain, sdk = world.tmp / "toolchain", world.tmp / "flutter"
+    toolchain.mkdir()
+    (sdk / "bin").mkdir(parents=True)
+    (sdk / ".git" / "info").mkdir(parents=True)
+    for f, text in ((toolchain / "swift-driver", '[ "${0##*/}" = swift ] || exit 1; printf "[%s]" swift "$@" >> "$CALLS"; echo >> "$CALLS"'), (toolchain / "clang", ":"),
+                    (sdk / "bin" / "flutter", ":")):
+        f.write_text(f"#!/bin/bash\n{text}\n", newline="\n")
+        f.chmod(0o755)
+    (toolchain / "swift").symlink_to("swift-driver")
+    (world.tmp / "bin" / "swift").symlink_to(toolchain / "swift")
+    (world.project / "pubspec.yaml").write_text("name: app\n")
+    return world
+
+
+@needs_bash
+def test_flutter_builds_without_the_cocoapods_define(flutter):
+    script = sim.run_script(str(flutter.project), {"flavor": "dev", "defines_dev": "A=1 URL=http://x/?a&b", "defines_store": "S=1"})
+    for _ in range(2):  # the second run replaces the links of the first
+        r, calls = flutter(script)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert calls[0] == "x86sim dev flutter build --simulator . A=1 URL=http://x/?a&b"
+        assert calls[1] == "[swift][build][-Xswiftc][-D][-Xswiftc][A B][--product][Runner]"
+        assert calls[2] == f"flavor=dev weak= clang={flutter.tmp}/.local/share/omarchy-gui/sim-swift/clang"
+        app = flutter.project / "build" / "ios-linux-sim" / "Runner.app"
+        assert calls[-2:] == [f"x86sim install omarchy-gui {app}", "x86sim launch omarchy-gui com.f.l"]
+    assert "ship.sh --simulator" not in calls
+
+
+@needs_bash
+def test_a_failed_flutter_build_installs_nothing(flutter):
+    r, calls = flutter(sim.run_script(str(flutter.project), {}), SHIP_FAILS="1")
+    assert r.returncode == 1 and not [c for c in calls if "install" in c or "start" in c]

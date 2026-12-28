@@ -24,7 +24,7 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
   attach the build, fill in “What's New”; you press “Add for Review” on the website yourself).
 - **App Store Connect**: builds list with Apple processing and TestFlight status, “Prepare for review” for an
   uploaded build, API key setup.
-- **Run on Simulator** (optional, Swift projects): the iOS Simulator in WSL, by
+- **Run on Simulator** (optional, Swift and Flutter): the iOS Simulator in WSL, by
   [x86Sim](https://github.com/x86sim/x86sim), shown in your browser.
 - **Debugging on the iPhone**: live app log, crash reports pulled and symbolicated.
 - **Flutter**: flavor and two sets of `--dart-define` (one for the iPhone, one for the App Store builds).
@@ -129,9 +129,11 @@ Project settings (**Save** writes them to the project files):
 
 Actions (named as in Xcode):
 - **▶ Run on iPhone** — build and install on the connected phone; “then log” opens the app log afterwards.
-- **▶ Run on Simulator** — build a Swift project for the iOS Simulator, start the simulated iPhone, install and launch;
+- **▶ Run on Simulator** — build the project for the iOS Simulator, start the simulated iPhone, install and launch;
   its screen (x86Sim's page) opens in the browser. Needs **Maintenance → Set up Simulator…** once. The build is in
-  `xtool/simulator/`. Stop the device on that page to free its memory. Flutter projects are not supported yet.
+  `xtool/simulator/` (Flutter: `build/ios-linux-sim/`, debug mode, with the flavor and the iPhone set of
+  `--dart-define`). The first build of a Flutter app with many plugins is long. Stop the device on that page to free
+  its memory.
 - **✓ Validate (offline)** — like Xcode's Validate App, but without contacting Apple: build the `.ipa` as for the
   store and check it against ~40–50 App Store rules (Info.plist, icon, architecture, signature…) with a test
   signature. What cannot be checked offline (app record, build number already used, server-side analysis) Apple

@@ -383,7 +383,7 @@ class App(JobsMixin, StatusMixin, MaintenanceMixin, ProjectsMixin, NewProjectMix
         Tooltip(cb, "After installing, show the app's log from the iPhone right away (until “Stop”)")
         self.btn(runrow, "▶ Run on Simulator", self.run_on_simulator,
                  "Build for the iOS Simulator, install and launch; the screen opens in the browser. Runs on x86Sim, set up "
-                 "once with Maintenance → “Set up Simulator…”. Swift projects only.", action=True).pack(side="left", fill="x", expand=True, padx=(6, 0))
+                 "once with Maintenance → “Set up Simulator…”. Flutter apps are built in debug mode.", action=True).pack(side="left", fill="x", expand=True, padx=(6, 0))
         for text, cmd, tip in [
                 ("✓ Validate (offline, nothing sent)", self.build_check,
                  "Like Validate App in Xcode, but offline: build the .ipa as for the store and check it against the "
