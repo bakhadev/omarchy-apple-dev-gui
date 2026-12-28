@@ -10,6 +10,8 @@
 
 ![Omarchy Apple Dev GUI: проекты, настройки проекта и действия как в Xcode](docs/screenshot.png)
 
+![Run on Simulator: Flutter-приложение в iOS Simulator, страница x86Sim в браузере](docs/simulator.png)
+
 > **Неофициальный проект.** Не связан с omarchy-apple-dev и с Apple. Программа только запускает скрипты
 > omarchy-apple-dev; собирают, подписывают и загружают именно они.
 >
@@ -240,7 +242,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1   # нужен Python 3.11+ �
 `simulator.py`, `appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Каждая область — mixin-класс, от которого наследуется `App`.
 
 Тесты: `python -m pip install pytest`, затем `python -m pytest` в корне репозитория (`tests/`), перед сборкой
-релиза. Они покрывают логику, которой не нужны окно и WSL; 14 тестам нужен Linux-bash, на Windows они
+релиза. Они покрывают логику, которой не нужны окно и WSL; части тестов нужен Linux-bash, на Windows они
 пропускаются: чтобы прогнать и их, запустите `python3 -m pytest` в WSL (из `/mnt/c/...`).
 
 ## Версии

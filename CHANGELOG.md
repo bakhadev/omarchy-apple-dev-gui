@@ -3,17 +3,17 @@
 All notable changes to Omarchy Apple Dev GUI. Versions follow [Semantic Versioning](https://semver.org);
 each version is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.1.9 — 2026-12-28
 
-- **Run on Simulator** (Swift and Flutter projects): build with `ship.sh --simulator`, or for Flutter with
-  `x86sim dev flutter build --simulator`, install and launch in Apple's iOS Simulator
-  running in WSL through [x86Sim](https://github.com/x86sim/x86sim), a separate program; its screen opens in the
-  browser. Optional: **Maintenance → Set up Simulator…** installs a pinned x86Sim release (SHA-256 checked), has it
-  download iOS from Apple and creates an iPhone; it first checks the free space of the drive that holds WSL. The
-  simulator build goes to `xtool/simulator/`, so the iPhone build in `xtool/` stays. Flutter apps that mix CocoaPods and Firebase plugins
-  get a workaround for x86Sim's `COCOAPODS` define (“unable to resolve module dependency: 'GoogleUtilities'”). The setup also builds
-  x86Sim's Mesa driver (Dozen) and, with an NVIDIA card, downloads FFmpeg: the GPU then draws and encodes the picture.
-  New Status line **Simulator**.
+- **Run on Simulator** (Swift and Flutter projects): build, install and launch in Apple's iOS Simulator running in
+  WSL through [x86Sim](https://github.com/x86sim/x86sim), a separate program; its screen opens in the browser. Swift
+  projects are built with `ship.sh --simulator` into `xtool/simulator/` (the iPhone build in `xtool/` stays), Flutter
+  ones with `x86sim dev flutter build --simulator` into `build/ios-linux-sim/`, in debug mode.
+- **Set up Simulator…** (Maintenance, optional): installs a pinned x86Sim release (SHA-256 checked), has it download
+  iOS from Apple and creates an iPhone; it first checks the free space of the drive that holds WSL. For a smoother
+  picture it also builds x86Sim's Mesa driver (Dozen), so the GPU draws, and with an NVIDIA card downloads FFmpeg, so
+  it encodes the picture. Apple's license allows its simulators only on Apple-branded computers: the dialog says so.
+- New Status line **Simulator**.
 - **Compatibility check for omarchy-apple-dev.** The app builds nothing itself: it runs the omarchy-apple-dev scripts
   by name, passes them flags and imports `tools/asc.py` for the upload progress. A `git pull` of that repository
   could rename a script or change `asc.py`, and nothing noticed until a build failed halfway. The Status panel now

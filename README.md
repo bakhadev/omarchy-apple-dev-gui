@@ -9,6 +9,8 @@ a project, run it on your iPhone, validate it, export an `.ipa`, and distribute 
 
 ![Omarchy Apple Dev GUI: projects, project settings and the Xcode-style actions](docs/screenshot.png)
 
+![Run on Simulator: a Flutter app in Apple's iOS Simulator, on x86Sim's page in the browser](docs/simulator.png)
+
 > **Unofficial.** This project is not affiliated with omarchy-apple-dev or with Apple. It only drives the
 > omarchy-apple-dev scripts; all building, signing and uploading is done by them.
 >
@@ -205,7 +207,7 @@ new” (the release page) and **⬆ Update to X** appear there. **Update**:
 
 ## Limitations
 
-- Everything omarchy-apple-dev cannot do, this app cannot do either: Flutter builds are release
+- Everything omarchy-apple-dev cannot do, this app cannot do either: Flutter builds for the iPhone are release
   mode only (no hot reload on the phone), no Ad Hoc or Enterprise signing.
 - The app never submits for App Review.
 - Flutter projects without plugins need a small workaround (the app adds an empty plugin list through a wrapper,
@@ -233,7 +235,7 @@ module per area: `jobs.py`, `status.py`, `maintenance.py`, `projects.py`, `new_p
 `simulator.py`, `appstore.py`, `updates.py`, `history.py`, `logview.py`, `shortcuts.py`. Each area is a mixin class that `App` inherits.
 
 Tests: `python -m pip install pytest`, then `python -m pytest` from the repository root (`tests/`), before a
-release build. They cover the logic that needs no window or WSL; 14 of them need a Linux bash and are skipped on Windows:
+release build. They cover the logic that needs no window or WSL; some of them need a Linux bash and are skipped on Windows:
 run `python3 -m pytest` in WSL (from `/mnt/c/...`) to cover those too.
 
 ## Versioning
