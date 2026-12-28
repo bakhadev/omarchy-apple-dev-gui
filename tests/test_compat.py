@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from ogui.compat import (ASC_CHECK_PY, COMPAT_SCRIPT, UPSTREAM_FILES, UPSTREAM_FLAGS, UPSTREAM_TESTED,
+from ogui.compat import (ASC_CHECK_PY, COMPAT_SCRIPT, OPTIONAL_FLAGS, UPSTREAM_FILES, UPSTREAM_FLAGS, UPSTREAM_TESTED,
                          compat_status, repo_status)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -85,3 +85,13 @@ REPO = {"repo_ok": "1", "repo": "acc1ece 2026-12-08", "behind": "0", "repo_rel":
 ])
 def test_repo_status(st, ok, text):
     assert repo_status(st, TESTED) == (ok, text)
+
+
+def test_a_flag_only_the_simulator_needs_is_a_note():
+    st = {"repo_ok": "1", "compat_flags": "ship.sh:--simulator", "compat_asc": "ok"}
+    ok, text = compat_status(st)
+    assert ok is None and "Simulator" in text
+    ok, text = compat_status({**st, "compat_flags": "ship.sh:--simulator ship.sh:--device"})
+    assert ok is False and text == "flag gone: ship.sh:--device"
+    assert compat_status({**st, "compat_asc": "fail: asc.call is gone"})[0] is False
+    assert set(OPTIONAL_FLAGS) <= {f"{f}:{flag}" for f, flag in UPSTREAM_FLAGS}

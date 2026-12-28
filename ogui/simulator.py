@@ -113,19 +113,20 @@ gpu_driver() (
     git clone -q --depth 1 -b "$DRM" https://gitlab.freedesktop.org/mesa/libdrm.git drm &&
     git init -q src && git -C src fetch -q --depth 1 https://github.com/x86sim/mesa.git "$MESA" && git -C src checkout -q FETCH_HEAD
   } >log 2>&1 || { tail -5 log; exit 1; }
-  rm -rf "$o/mesa"
-  export PATH="$b/venv/bin:$PATH" PKG_CONFIG_PATH="$o/mesa/dep/lib/pkgconfig" LD_LIBRARY_PATH="$o/mesa/dep/lib"
+  export PATH="$b/venv/bin:$PATH" PKG_CONFIG_PATH="$b/dep/lib/pkgconfig" LD_LIBRARY_PATH="$b/dep/lib"
+  new=$b/stage$o/mesa   # the driver's manifest names its final folder; the files get there only when all is built
   jobs=$(( ($(nproc) + 1) / 2 ))
   {
-    meson setup drm/build drm --prefix="$o/mesa/dep" --libdir=lib --buildtype=release --auto-features=disabled -Dtests=false &&
+    meson setup drm/build drm --prefix="$b/dep" --libdir=lib --buildtype=release --auto-features=disabled -Dtests=false &&
     ninja -C drm/build install &&
     meson setup src/build src --prefix="$o/mesa/install" --libdir=lib --buildtype=release -Dvulkan-drivers=microsoft-experimental \
       -Dgallium-drivers= -Dplatforms= -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dglx=disabled -Degl=disabled \
       -Dgbm=disabled -Dllvm=disabled -Dmicrosoft-clc=disabled -Dvalgrind=disabled -Dlibunwind=disabled \
       -Dvulkan-layers= -Dtools= -Dbuild-tests=false &&
-    nice -n 10 ninja -C src/build -j "$jobs" install && [ -f "$o/mesa/install/share/vulkan/icd.d/dzn_icd.x86_64.json" ]
-  } >log 2>&1 || { tail -15 log; rm -rf "$o/mesa"; exit 1; }
-  rm -rf "$o/mesa/install/include" && echo "$MESA" > "$o/mesa/.version"
+    DESTDIR="$b/stage" nice -n 10 ninja -C src/build -j "$jobs" install &&
+    [ -f "$new/install/share/vulkan/icd.d/dzn_icd.x86_64.json" ] && cp -a dep "$new/dep"
+  } >log 2>&1 || { tail -15 log; exit 1; }
+  rm -rf "$new/install/include" && echo "$MESA" > "$new/.version" && rm -rf "$o/mesa" && mv "$new" "$o/mesa"
 )
 gpu_video() (
   o=$HOME/.local/share/omarchy-gui; b=$o/ffmpeg-new

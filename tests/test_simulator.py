@@ -325,3 +325,24 @@ def test_the_gpu_part_keeps_what_is_there(world):
         (world.tmp / ".local/share/omarchy-gui" / folder / ".version").write_text(version + "\n")
     r, _ = world(sim.SIM_GPU_SETUP + 'sim_gpu_setup; echo "new=$gpu_new"', DXG="/", NVENC="/")
     assert r.stdout.split("\n")[:3] == ["GPU driver: already here", "Video on NVIDIA: already here", "new="]
+
+
+@needs_bash
+@pytest.mark.parametrize("builds", [True, False])
+def test_a_failed_driver_build_keeps_the_old_driver(world, builds):
+    base = world.tmp / ".local/share/omarchy-gui"
+    (base / "mesa").mkdir(parents=True)
+    (base / "mesa" / ".version").write_text("old\n")
+    icd = "install/share/vulkan/icd.d/dzn_icd.x86_64.json"
+    ninja = (f'case "$*" in *src/build*) [ {int(builds)} = 1 ] || exit 1; d="$DESTDIR$HOME/.local/share/omarchy-gui/mesa/{icd}"; '
+             'mkdir -p "${d%/*}"; echo {} > "$d" ;; *) mkdir -p dep/lib ;; esac')
+    tool = 'printf "#!/bin/bash\\n%s\\n" "$2" > "venv/bin/$1"; chmod +x "venv/bin/$1"'
+    fakes = {"python3": f"mkdir -p venv/bin; t() {{ {tool}; }}; t pip :; t meson :; t ninja '{ninja}'", "git": ":"}
+    fakes.update({t: ":" for t in ("gcc", "g++", "flex", "bison", "pkg-config")})
+    for name, text in fakes.items():
+        (world.tmp / "bin" / name).write_text(f"#!/bin/bash\n{text}\n", newline="\n")
+        (world.tmp / "bin" / name).chmod(0o755)
+    r, _ = world(sim.SIM_GPU_SETUP + 'gpu_driver; echo "rc=$?"')
+    assert f"rc={int(not builds)}" in r.stdout, r.stdout + r.stderr
+    assert (base / "mesa" / ".version").read_text().strip() == (sim.MESA_COMMIT if builds else "old")
+    assert (base / "mesa" / icd).exists() is builds and not (base / "mesa-build").exists()

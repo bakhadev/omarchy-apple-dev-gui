@@ -38,6 +38,9 @@ UPSTREAM_FLAGS = (
     ("tools/provision-dev.py", "--bundle-id"),
 )
 
+# Of these, the ones only an optional feature needs: a checkout without them gets a note, not a red line.
+OPTIONAL_FLAGS = {"ship.sh:--simulator": "Run on Simulator needs omarchy-apple-dev v0.4.8 or newer for Swift projects"}
+
 # Run in $REPO/tools with the pymobiledevice3 venv's python: what scripts.UPLOAD_PY hooks into asc.py.
 # Prints one line: "ok", "warn: …" (the upload still works, the app loses something) or "fail: …".
 ASC_CHECK_PY = r'''
@@ -116,14 +119,17 @@ def compat_status(st):
     asc = st.get("compat_asc", "").strip()
     if missing:
         return False, "missing: " + ", ".join(missing)
-    if flags:
-        return False, "flag gone: " + ", ".join(flags)
+    gone = [f for f in flags if f not in OPTIONAL_FLAGS]
+    if gone:
+        return False, "flag gone: " + ", ".join(gone)
     if asc.startswith("fail:"):
         return False, asc[5:].strip()
     if asc.startswith("warn:"):
         return None, asc[5:].strip()
     if asc != "ok":
         return None, "asc.py check gave no answer" if not asc else asc
+    if flags:
+        return None, "; ".join(OPTIONAL_FLAGS[f] for f in flags)
     return True, "scripts, flags and asc.py as expected"
 
 
